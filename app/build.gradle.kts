@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -19,6 +20,20 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+
+    // IGDB (Twitch) credentials live in .env, which is not committed. Empty values simply disable
+    // the OG metadata lookup, so the app still builds and runs without them.
+    val envFile = rootProject.file(".env")
+    val env =
+        Properties().apply {
+          if (envFile.exists()) runCatching { envFile.inputStream().use { load(it) } }
+        }
+    buildConfigField("String", "IGDB_CLIENT_ID", "\"${env.getProperty("IGDB_CLIENT_ID").orEmpty()}\"")
+    buildConfigField(
+        "String",
+        "IGDB_CLIENT_SECRET",
+        "\"${env.getProperty("IGDB_CLIENT_SECRET").orEmpty()}\"",
+    )
 
     // Only the ABIs the Discord partner SDK ships (and the emulator can run).
     ndk {

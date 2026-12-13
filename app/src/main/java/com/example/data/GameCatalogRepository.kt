@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Log
 import coil.ImageLoader
 import coil.request.ImageRequest
 import com.example.data.local.GameCatalogDao
@@ -10,6 +11,7 @@ import com.example.data.local.SystemTitleRegistry
 import com.example.model.CatalogSyncProgress
 import com.example.model.ConsolePollResult
 import com.example.model.GamePlatform
+import com.example.network.IgdbLookup
 import com.example.network.OnlineCatalogService
 import com.example.network.titleFromExecutablePath
 import com.example.network.XbdmClient
@@ -42,6 +44,7 @@ class GameCatalogRepository(
     private val onlineService: OnlineCatalogService,
     private val preferencesStore: PreferencesStore,
     private val imageLoader: ImageLoader,
+    private val igdb: IgdbLookup = IgdbLookup(),
 ) {
   val totalCatalogCount: Flow<Int> = gameDao.observeTotalCount()
   val ogXboxCount: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.OG_XBOX.name)
@@ -110,13 +113,60 @@ class GameCatalogRepository(
     }
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
-      return ensureArtwork(
-          existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true),
-          poll.auroraReportedName,
-      )
+      val og = existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
+      return ensureArtwork(enrichOgFacts(og, allowOnlineEnrichment), poll.auroraReportedName)
     }
 
-    return existing?.let { ensureArtwork(it, poll.auroraReportedName) }
+    val resolved = existing ?: return null
+    return ensureArtwork(
+        enrichOgFacts(resolved, allowOnlineEnrichment),
+        poll.auroraReportedName,
+    )
+  }
+
+  private val ogFactsAttempted = mutableSetOf<String>()
+
+  /**
+   * OG rows carry a name and an id only. Developer, publisher, release date, genre and a synopsis
+   * come from Wikipedia, fetched once per title (not once per poll) and persisted with the row.
+   */
+  private suspend fun enrichOgFacts(
+      entity: GameMetadataEntity,
+      allowOnline: Boolean,
+  ): GameMetadataEntity {
+    Log.d("OgFacts", "enter '${entity.title}' platform=${entity.platform} allow=$allowOnline")
+    if (!allowOnline) {
+      Log.d("OgFacts", "skip '${entity.title}': online enrichment disabled")
+      return entity
+    }
+    if (entity.resolvedPlatform() != GamePlatform.OG_XBOX) return entity
+    val missing =
+        entity.developer.isNullOrBlank() ||
+            entity.publisher.isNullOrBlank() ||
+            entity.releaseDate.isNullOrBlank() ||
+            entity.genres.isBlank()
+    if (!missing || !ogFactsAttempted.add(entity.titleId)) return entity
+    if (!igdb.isConfigured) {
+      Log.d("OgFacts", "IGDB not configured: set IGDB_CLIENT_ID / IGDB_CLIENT_SECRET in .env")
+      return entity
+    }
+    val facts = withTimeoutOrNull(8_000) { igdb.fetchFacts(entity.title) }
+    Log.d(
+        "OgFacts",
+        "IGDB '${entity.title}' -> dev=${facts?.developer} pub=${facts?.publisher} " +
+            "date=${facts?.releaseDate} genre=${facts?.genres} syn=${facts?.synopsis?.take(40)}",
+    )
+    if (facts == null) return entity
+    val enriched =
+        entity.copy(
+            developer = entity.developer ?: facts.developer,
+            publisher = entity.publisher ?: facts.publisher,
+            releaseDate = entity.releaseDate ?: facts.releaseDate,
+            genres = entity.genres.ifBlank { facts.genres.orEmpty() },
+            shortDescription = entity.shortDescription ?: facts.synopsis,
+        )
+    gameDao.upsert(enriched)
+    return enriched
   }
 
   /**
