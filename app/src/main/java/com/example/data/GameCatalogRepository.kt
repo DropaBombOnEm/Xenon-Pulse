@@ -100,6 +100,14 @@ class GameCatalogRepository(
     if (isIdleTitleId(tid)) return idleDashboard(poll.auroraReportedName)
     var existing = gameDao.findByTitleId(tid)
 
+    // Canonical name from the bundled Xbox Original list. XBE names are inconsistent ("Area51"),
+    // and the id-keyed name is what the metadata lookup should search for and what the card shows.
+    val canonicalName = OgTitleRegistry.nameFor(context, tid)
+    if (existing != null && canonicalName != null && canonicalName != existing.title) {
+      existing = existing.copy(title = canonicalName)
+      gameDao.upsert(existing)
+    }
+
     if (allowOnlineEnrichment && (existing == null || !existing.isDetailsCached)) {
       val fetched = withTimeoutOrNull(6_000) { onlineService.lookupSingleTitleOnline(tid) }
       if (fetched != null) {
@@ -112,7 +120,8 @@ class GameCatalogRepository(
 
     // XBDM cannot supply a name (retail xbdm has no titleid either), so fall back to the folder
     // name for disc installs and let the catalogue fill in XBLA/GoD titles by id.
-    val fallbackName = poll.auroraReportedName ?: titleFromExecutablePath(poll.executablePath)
+    val fallbackName =
+        canonicalName ?: poll.auroraReportedName ?: titleFromExecutablePath(poll.executablePath)
     if (existing == null && !fallbackName.isNullOrBlank()) {
       val platform =
           if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(tid)
@@ -128,14 +137,32 @@ class GameCatalogRepository(
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
       val og = existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
-      return ensureArtwork(enrichWithIgdb(og, allowOnlineEnrichment), poll.auroraReportedName)
+      val resolved =
+          ensureArtwork(enrichWithIgdb(og, allowOnlineEnrichment), poll.auroraReportedName)
+      return applyCanonicalName(resolved, tid)
     }
 
-    val resolved = existing ?: return null
-    return ensureArtwork(
-        enrichWithIgdb(resolved, allowOnlineEnrichment),
-        poll.auroraReportedName,
-    )
+    val resolved =
+        ensureArtwork(
+            enrichWithIgdb(existing ?: return null, allowOnlineEnrichment),
+            poll.auroraReportedName,
+        )
+    return applyCanonicalName(resolved, tid)
+  }
+
+  /**
+   * The XboxUnity merge can bring its own spelling ("Area51") back after the first rename, so the
+   * bundled id-keyed name is applied last and persisted when it differs.
+   */
+  private suspend fun applyCanonicalName(
+      entity: GameMetadataEntity,
+      tid: String,
+  ): GameMetadataEntity {
+    val canonical = OgTitleRegistry.nameFor(context, tid) ?: return entity
+    if (canonical == entity.title) return entity
+    val renamed = entity.copy(title = canonical)
+    gameDao.upsert(renamed)
+    return renamed
   }
 
   private val igdbEnriched = mutableSetOf<String>()
