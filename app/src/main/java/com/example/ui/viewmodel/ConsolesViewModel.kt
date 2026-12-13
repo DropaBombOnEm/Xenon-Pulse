@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ConsoleConnectionRepository
 import com.example.data.local.AppPreferences
 import com.example.data.local.ConsoleProfileEntity
+import com.example.data.local.DiscordSettings
 import com.example.data.local.PreferencesStore
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
@@ -36,6 +37,17 @@ class ConsolesViewModel(
           SharingStarted.WhileSubscribed(5000),
           AppPreferences(),
       )
+
+  val discordSettings: StateFlow<DiscordSettings> =
+      preferencesStore.discordFlow.stateIn(
+          viewModelScope,
+          SharingStarted.WhileSubscribed(5000),
+          DiscordSettings(),
+      )
+
+  fun updateDiscord(settings: DiscordSettings) {
+    viewModelScope.launch { preferencesStore.setDiscord(settings) }
+  }
 
   private val _scanProgress = MutableStateFlow<ScanProgress?>(null)
   val scanProgress: StateFlow<ScanProgress?> = _scanProgress.asStateFlow()

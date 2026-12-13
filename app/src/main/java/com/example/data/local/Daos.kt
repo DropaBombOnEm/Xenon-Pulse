@@ -49,6 +49,28 @@ interface GameCatalogDao {
   @Query("SELECT * FROM games WHERE titleId = :titleId LIMIT 1")
   suspend fun findByTitleId(titleId: String): GameMetadataEntity?
 
+  @Query("DELETE FROM games WHERE titleId = :titleId AND sourceTag != 'SYSTEM'")
+  suspend fun deleteNonSystemByTitleId(titleId: String)
+
+  /** Drops cached XeFu host rows ("Xbox Back Compat") that older builds treated as games. */
+  @Query("DELETE FROM games WHERE titleId IN ('FFFE07D1', 'FFFE07D2') AND sourceTag != 'SYSTEM'")
+  suspend fun deleteHostTitleRows()
+
+  /** Earlier builds stored the literal string "null" for missing fields, which rendered badly. */
+  @Query(
+      """
+      UPDATE games SET
+        boxartUrl = CASE WHEN boxartUrl = 'null' THEN NULL ELSE boxartUrl END,
+        backgroundUrl = CASE WHEN backgroundUrl = 'null' THEN NULL ELSE backgroundUrl END,
+        bannerUrl = CASE WHEN bannerUrl = 'null' THEN NULL ELSE bannerUrl END,
+        developer = CASE WHEN developer = 'null' THEN NULL ELSE developer END,
+        publisher = CASE WHEN publisher = 'null' THEN NULL ELSE publisher END,
+        releaseDate = CASE WHEN releaseDate = 'null' THEN NULL ELSE releaseDate END,
+        userRating = CASE WHEN userRating = 'null' THEN NULL ELSE userRating END
+      """
+  )
+  suspend fun clearPlaceholderArtwork()
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsert(game: GameMetadataEntity)
 

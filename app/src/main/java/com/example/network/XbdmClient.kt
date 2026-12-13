@@ -28,6 +28,13 @@ class XbdmClient {
             socket.soTimeout = timeoutMs
             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
             val banner = reader.readLine().orEmpty()
+            // Close the session politely so xbdm.xex frees the connection slot immediately.
+            runCatching {
+              BufferedWriter(OutputStreamWriter(socket.getOutputStream())).run {
+                write("bye\r\n")
+                flush()
+              }
+            }
             banner.startsWith("20") || banner.isNotBlank()
           }
         } catch (_: Exception) {
@@ -48,9 +55,9 @@ class XbdmClient {
             writer.flush()
             val lines = readMultiLineResponse(reader)
             val parsed = parseXbeInfoLines(lines)
-            if (parsed.titleId != null || parsed.executablePath != null) {
+            if (parsed.executablePath != null) {
               true to
-                  "XBDM connected (${banner.ifBlank { "201" }}) • Title ID ${parsed.titleId ?: "unknown"}"
+                  "XBDM connected (${banner.ifBlank { "201" }}) • Running ${parsed.executablePath}"
             } else {
               true to "Port $port responded (${banner.ifBlank { "OK" }}), idle or no active XEX"
             }
@@ -65,7 +72,8 @@ class XbdmClient {
         runCatching {
           Socket().use { socket ->
             socket.connect(InetSocketAddress(ip, port), 2500)
-            socket.soTimeout = 2500
+            // 4s read timeout: a busy dashboard can take a moment to answer xbeinfo.
+            socket.soTimeout = 4000
             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
 
@@ -78,18 +86,9 @@ class XbdmClient {
             writer.write("xbeinfo running\r\n")
             writer.flush()
             val xbeLines = readMultiLineResponse(reader)
-            var info = parseXbeInfoLines(xbeLines)
-
-            // Fallback query for titleid if xbeinfo omitted it
-            if (info.titleId.isNullOrBlank()) {
-              writer.write("titleid\r\n")
-              writer.flush()
-              val titleLines = readMultiLineResponse(reader)
-              val fallbackTitleId = parseTitleIdFallback(titleLines)
-              if (!fallbackTitleId.isNullOrBlank()) {
-                info = info.copy(titleId = fallbackTitleId)
-              }
-            }
+            // Retail xbdm.xex returns name/timestamp/checksum only: there is no `titleid`
+            // command (it answers "407- unknown command"), so title IDs come from Nova.
+            val info = parseXbeInfoLines(xbeLines)
 
             runCatching {
               writer.write("bye\r\n")
@@ -177,14 +176,6 @@ class XbdmClient {
     )
   }
 
-  private fun parseTitleIdFallback(lines: List<String>): String? {
-    for (raw in lines) {
-      val match = Regex("""(?:0x)?([0-9a-fA-F]{8})""").find(raw)
-      if (match != null) return normalizeTitleId(match.groupValues[1])
-    }
-    return null
-  }
-
   companion object {
     fun normalizeTitleId(raw: String?): String? {
       if (raw.isNullOrBlank()) return null
@@ -194,3 +185,100 @@ class XbdmClient {
     }
   }
 }
+
+data class XefuDiscIdentity(val titleId: String, val title: String?)
+
+/**
+ * Parses an XBE certificate out of a `GAME:\default.xbe` read.
+ *
+ * While XeFu runs, the console reports the 360 compat host (FFFE07D2), never the OG title. The
+ * mounted BC disc still carries the original data, so the XBE header is the only place a BC session
+ * exposes the real title id and name.
+ */
+internal fun parseXbeIdentity(bytes: ByteArray): XefuDiscIdentity? {
+  val magic = indexOfAscii(bytes, "XBEH")
+  if (magic < 0 || bytes.size < magic + 0x11C) return null
+  val base = readU32Le(bytes, magic + 0x104)
+  val certVa = readU32Le(bytes, magic + 0x118)
+  if (base == 0u || certVa < base) return null
+  val cert = magic + (certVa - base).toInt()
+  if (cert < 0 || cert + 92 > bytes.size) return null
+  val titleId = readU32Le(bytes, cert + 8)
+  if (titleId == 0u) return null
+  val name =
+      String(bytes.copyOfRange(cert + 12, cert + 92), Charsets.UTF_16LE)
+          .substringBefore(Char(0))
+          .trim()
+  return XefuDiscIdentity(
+      titleId = titleId.toString(16).uppercase().padStart(8, '0'),
+      title = name.ifBlank { null },
+  )
+}
+
+private fun indexOfAscii(bytes: ByteArray, needle: String): Int {
+  val target = needle.toByteArray(Charsets.US_ASCII)
+  if (target.isEmpty() || bytes.size < target.size) return -1
+  outer@ for (i in 0..bytes.size - target.size) {
+    for (j in target.indices) {
+      if (bytes[i + j] != target[j]) continue@outer
+    }
+    return i
+  }
+  return -1
+}
+
+private fun readU32Le(bytes: ByteArray, offset: Int): UInt =
+    (bytes[offset].toUInt() and 0xFFu) or
+        ((bytes[offset + 1].toUInt() and 0xFFu) shl 8) or
+        ((bytes[offset + 2].toUInt() and 0xFFu) shl 16) or
+        ((bytes[offset + 3].toUInt() and 0xFFu) shl 24)
+
+/** Reads one text reply (up to the terminating dot). */
+private fun readTextReply(input: java.io.InputStream, maxBytes: Int = 8192): String {
+  val buffer = java.io.ByteArrayOutputStream()
+  val chunk = ByteArray(1024)
+  val started = System.currentTimeMillis()
+  while (buffer.size() < maxBytes && System.currentTimeMillis() - started < 2500) {
+    val n = try { input.read(chunk) } catch (_: Exception) { break }
+    if (n <= 0) break
+    buffer.write(chunk, 0, n)
+    if (buffer.toString("ISO-8859-1").contains(".\r\n")) break
+  }
+  return buffer.toString("ISO-8859-1")
+}
+
+/**
+ * Identifies the OG Xbox game mounted for a XeFu session by reading GAME:\default.xbe.
+ *
+ * XBDM only serves file reads when the drive is addressed with its colon (`GAME:\...`); absolute
+ * \Device\... paths answer 414. Only ~1.5 KB is read, then the socket is closed.
+ */
+suspend fun readXefuDiscIdentity(ip: String, port: Int = 730): XefuDiscIdentity? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching {
+            java.net.Socket().use { socket ->
+              socket.connect(java.net.InetSocketAddress(ip, port), 2500)
+              socket.soTimeout = 2500
+              val input = socket.getInputStream()
+              val out = socket.getOutputStream()
+              readTextReply(input) // greeting banner
+              out.write("dirlist name=\"GAME:\\\"\r\n".toByteArray(Charsets.US_ASCII))
+              out.flush()
+              if (!readTextReply(input).contains("default.xbe", ignoreCase = true)) return@use null
+              out.write("getfile name=\"GAME:\\default.xbe\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
+              out.flush()
+              val buffer = java.io.ByteArrayOutputStream()
+              val chunk = ByteArray(2048)
+              var identity: XefuDiscIdentity? = null
+              while (buffer.size() < 4096) {
+                val n = try { input.read(chunk) } catch (_: Exception) { break }
+                if (n <= 0) break
+                buffer.write(chunk, 0, n)
+                identity = parseXbeIdentity(buffer.toByteArray())
+                if (identity != null) break
+              }
+              identity
+            }
+          }
+          .getOrNull()
+    }

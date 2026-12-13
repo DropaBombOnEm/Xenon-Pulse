@@ -10,6 +10,15 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * org.json hands back the literal string "null" for JSON nulls, which used to be persisted as a
+ * bogus boxart URL and then rendered as a blank cover. Normalise those placeholders to null.
+ */
+internal fun cleanOptionalString(raw: String?): String? {
+  val value = raw?.trim() ?: return null
+  return value.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+}
+
 class OnlineCatalogService(
     private val httpClient: OkHttpClient =
         OkHttpClient.Builder()
@@ -73,12 +82,12 @@ class OnlineCatalogService(
                       titleId = id,
                       title = title,
                       platform = platform.name,
-                      developer = obj.optString("developer").trim().ifBlank { null },
-                      publisher = obj.optString("publisher").trim().ifBlank { null },
-                      releaseDate = obj.optString("release_date").trim().ifBlank { null },
+                      developer = cleanOptionalString(obj.optString("developer")),
+                      publisher = cleanOptionalString(obj.optString("publisher")),
+                      releaseDate = cleanOptionalString(obj.optString("release_date")),
                       genres = genres,
-                      userRating = obj.optString("user_rating").trim().ifBlank { null },
-                      boxartUrl = obj.optString("boxart").trim().ifBlank { null },
+                      userRating = cleanOptionalString(obj.optString("user_rating")),
+                      boxartUrl = cleanOptionalString(obj.optString("boxart")),
                       mediaIds = mediaIds,
                       isBackwardsCompatOg = false,
                       isDetailsCached = false,
@@ -180,13 +189,13 @@ class OnlineCatalogService(
                 val json = JSONObject(response.body?.string().orEmpty())
                 val titleObj = json.optJSONObject("title")
                 val fullTitle =
-                    titleObj?.optString("full")?.trim()?.ifBlank { null }
-                        ?: titleObj?.optString("reduced")?.trim()?.ifBlank { null }
+                    cleanOptionalString(titleObj?.optString("full"))
+                        ?: cleanOptionalString(titleObj?.optString("reduced"))
                         ?: return@use null
 
                 val descObj = json.optJSONObject("description")
-                val shortDesc = descObj?.optString("short")?.trim()?.ifBlank { null }
-                val fullDesc = descObj?.optString("full")?.trim()?.ifBlank { null }
+                val shortDesc = cleanOptionalString(descObj?.optString("short"))
+                val fullDesc = cleanOptionalString(descObj?.optString("full"))
 
                 val genresArr = json.optJSONArray("genre")
                 val genres =
@@ -222,16 +231,16 @@ class OnlineCatalogService(
                     titleId = normalized,
                     title = fullTitle,
                     platform = platform.name,
-                    developer = json.optString("developer").trim().ifBlank { null },
-                    publisher = json.optString("publisher").trim().ifBlank { null },
-                    releaseDate = json.optString("release_date").trim().ifBlank { null },
+                    developer = cleanOptionalString(json.optString("developer")),
+                    publisher = cleanOptionalString(json.optString("publisher")),
+                    releaseDate = cleanOptionalString(json.optString("release_date")),
                     genres = genres,
                     shortDescription = shortDesc,
                     fullDescription = fullDesc ?: shortDesc,
-                    userRating = json.optString("user_rating").trim().ifBlank { null },
-                    boxartUrl = artObj?.optString("boxart")?.trim()?.ifBlank { null },
-                    backgroundUrl = artObj?.optString("background")?.trim()?.ifBlank { null },
-                    bannerUrl = artObj?.optString("banner")?.trim()?.ifBlank { null },
+                    userRating = cleanOptionalString(json.optString("user_rating")),
+                    boxartUrl = cleanOptionalString(artObj?.optString("boxart")),
+                    backgroundUrl = cleanOptionalString(artObj?.optString("background")),
+                    bannerUrl = cleanOptionalString(artObj?.optString("banner")),
                     mediaIds = mediaIds,
                     isBackwardsCompatOg = false,
                     isDetailsCached = true,

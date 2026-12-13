@@ -17,7 +17,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+
+private const val IDLE_TITLE_ID = "00000000"
+
+/** True when the console reports no running title (dash / idle). */
+internal fun isIdleTitleId(rawTitleId: String?): Boolean =
+    XbdmClient.normalizeTitleId(rawTitleId) == IDLE_TITLE_ID
+
+/**
+ * 360 system titles that host OG Xbox backwards compatibility (XeFu). While one of these runs, the
+ * console reports the *host*, not the original game, so they must never be looked up as games.
+ */
+private val HOST_TITLE_IDS = setOf("FFFE07D1", "FFFE07D2")
+
+internal fun isHostTitleId(rawTitleId: String?): Boolean =
+    XbdmClient.normalizeTitleId(rawTitleId) in HOST_TITLE_IDS
 
 class GameCatalogRepository(
     private val context: Context,
@@ -34,6 +50,12 @@ class GameCatalogRepository(
   val syncProgress: StateFlow<CatalogSyncProgress> = _syncProgress.asStateFlow()
 
   suspend fun ensureSystemTitlesSeeded() {
+    // Older builds cached a bogus "Unknown Game" row for the idle title id; drop it once.
+    gameDao.deleteNonSystemByTitleId(IDLE_TITLE_ID)
+    // XeFu host rows ("Xbox Back Compat") used to be cached as if they were games.
+    gameDao.deleteHostTitleRows()
+    // ...and cached the literal string "null" for missing boxart, which showed as blank covers.
+    gameDao.clearPlaceholderArtwork()
     for (entry in SystemTitleRegistry.systemEntries) {
       if (gameDao.findByTitleId(entry.titleId) == null) {
         gameDao.upsert(entry)
@@ -54,10 +76,14 @@ class GameCatalogRepository(
       allowOnlineEnrichment: Boolean,
   ): GameMetadataEntity? {
     val tid = XbdmClient.normalizeTitleId(poll.titleId) ?: return null
+    // XeFu sessions report the console's compat host, not the OG title: never look these up.
+    if (isHostTitleId(tid)) return xefuHostEntity()
+    // 00000000 means the console is sitting on a dash with no title, so skip catalog lookups.
+    if (isIdleTitleId(tid)) return idleDashboard(poll.auroraReportedName)
     var existing = gameDao.findByTitleId(tid)
 
     if (allowOnlineEnrichment && (existing == null || !existing.isDetailsCached)) {
-      val fetched = onlineService.lookupSingleTitleOnline(tid)
+      val fetched = withTimeoutOrNull(6_000) { onlineService.lookupSingleTitleOnline(tid) }
       if (fetched != null) {
         val merged = mergeGameRecords(existing, fetched)
         gameDao.upsert(merged)
@@ -83,6 +109,35 @@ class GameCatalogRepository(
     }
 
     return existing
+  }
+
+  private fun xefuHostEntity(): GameMetadataEntity =
+      GameMetadataEntity(
+          titleId = "FFFE07D2",
+          title = "Original Xbox game (via XeFu)",
+          platform = GamePlatform.OG_XBOX.name,
+          shortDescription =
+              "A backwards-compatible Original Xbox game is running. The console reports the XeFu host, not the game's own title id, so Xenon Pulse cannot name it automatically.",
+          isBackwardsCompatOg = true,
+          isDetailsCached = true,
+          sourceTag = "SYSTEM",
+      )
+
+  private fun idleDashboard(reportedName: String? = null): GameMetadataEntity {
+    val name = reportedName?.trim()?.takeIf { it.isNotBlank() }
+    return GameMetadataEntity(
+        titleId = IDLE_TITLE_ID,
+        title = if (name != null) "$name (Homebrew dash)" else "Dashboard / Idle",
+        platform = GamePlatform.DASHBOARD.name,
+        shortDescription =
+            if (name != null) {
+              "$name is running without an Xbox 360 title ID. Launch a game to see its details."
+            } else {
+              "No game is running. Start a title on the console and Xenon Pulse will identify it automatically."
+            },
+        isDetailsCached = true,
+        sourceTag = "SYSTEM",
+    )
   }
 
   suspend fun enrichSingleGameOnline(titleId: String): GameMetadataEntity? {

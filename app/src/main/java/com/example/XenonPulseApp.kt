@@ -7,6 +7,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.data.ConsoleConnectionRepository
 import com.example.data.GameCatalogRepository
+import com.example.data.discord.DiscordPresence
 import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesStore
 import com.example.network.AuroraNovaClient
@@ -30,6 +31,12 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
     val imageLoader = newImageLoader()
     container = AppContainer(this, imageLoader)
     appScope.launch { container.gameCatalogRepository.ensureSystemTitlesSeeded() }
+    appScope.launch {
+      // Never let a settings collector take the app down: the native library may not be
+      // loaded yet at Application.onCreate time.
+      runCatching { container.preferencesStore.discordFlow.collect { DiscordPresence.applySettings(it) } }
+        .onFailure { android.util.Log.e("XenonPulseApp", "Discord settings collector failed", it) }
+    }
   }
 
   override fun newImageLoader(): ImageLoader {

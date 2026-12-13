@@ -9,7 +9,7 @@ enum class ProtocolMode(val label: String) {
 enum class GamePlatform(val badgeLabel: String) {
   XBOX_360("Xbox 360"),
   XBLA("XBLA"),
-  OG_XBOX("OG Xbox (Backwards Compat)"),
+  OG_XBOX("OG Xbox"),
   HOMEBREW("Homebrew / Tool"),
   DASHBOARD("Dashboard"),
   UNKNOWN("Unknown Title"),
@@ -62,6 +62,9 @@ sealed interface ConnectionStatus {
   data object Connecting : ConnectionStatus
 
   data class Connected(val protocolLabel: String) : ConnectionStatus
+
+  /** A poll failed, but a previous poll succeeded recently, so keep the last data on screen. */
+  data class Reconnecting(val message: String) : ConnectionStatus
 
   data class Error(val message: String, val troubleshootingHint: String) : ConnectionStatus
 }

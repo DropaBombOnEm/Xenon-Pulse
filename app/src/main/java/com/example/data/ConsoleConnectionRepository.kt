@@ -2,6 +2,8 @@ package com.example.data
 
 import com.example.data.local.ConsoleProfileDao
 import com.example.data.local.ConsoleProfileEntity
+import com.example.data.local.SystemTitleRegistry
+import com.example.data.isIdleTitleId
 import com.example.model.ConsolePollResult
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
@@ -9,6 +11,8 @@ import com.example.network.AuroraNovaClient
 import com.example.network.LanScanner
 import com.example.network.ScanProgress
 import com.example.network.XbdmClient
+import com.example.network.XefuDiscIdentity
+import com.example.network.readXefuDiscIdentity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -66,7 +70,44 @@ class ConsoleConnectionRepository(
       ProtocolMode.XBDM_TCP ->
           xbdmClient.pollRunningGame(ip = profile.ipAddress, port = profile.xbdmPort)
       ProtocolMode.AUTO -> pollAuto(profile)
+    }.map { it.withInferredTitleId() }.map { withXefuIdentity(it, profile.ipAddress) }
+  }
+
+  /**
+   * Dashboards (Aurora, FSD, XeXMenu, stock shell) report 00000000, so fall back to the executable
+   * path to identify them. A real title ID from Nova always wins over the path hint.
+   */
+  private fun ConsolePollResult.withInferredTitleId(): ConsolePollResult {
+    val normalized = XbdmClient.normalizeTitleId(titleId)
+    // A real title ID from Nova always wins over the path hint.
+    if (!normalized.isNullOrBlank() && !isIdleTitleId(normalized)) return this
+    val inferred = SystemTitleRegistry.titleIdForExecutablePath(executablePath) ?: return this
+    return copy(titleId = inferred)
+  }
+
+  private var xefuProbeCache: Pair<String, XefuDiscIdentity>? = null
+
+  /**
+   * XeFu sessions report the 360 compat host (FFFE07D2) instead of the OG title. The mounted disc
+   * still holds the real XBE, so swap the host id for the OG title id read from `GAME:\default.xbe`.
+   * Probed once per BC session; the cache is dropped as soon as a non-host title shows up.
+   */
+  private suspend fun withXefuIdentity(result: ConsolePollResult, ip: String): ConsolePollResult {
+    val normalized = XbdmClient.normalizeTitleId(result.titleId) ?: return result
+    if (!isHostTitleId(normalized)) {
+      if (xefuProbeCache?.first == ip) xefuProbeCache = null
+      return result
     }
+    val cached = xefuProbeCache
+    val identity =
+        if (cached != null && cached.first == ip) cached.second
+        else readXefuDiscIdentity(ip)?.also { xefuProbeCache = ip to it }
+    if (identity == null) return result
+    return result.copy(
+        titleId = identity.titleId,
+        auroraReportedName = result.auroraReportedName ?: identity.title,
+        isXeFuActive = true,
+    )
   }
 
   private suspend fun pollAuto(profile: ConsoleProfileEntity): Result<ConsolePollResult> =

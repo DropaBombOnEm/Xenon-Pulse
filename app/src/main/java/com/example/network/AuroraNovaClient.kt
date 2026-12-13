@@ -9,6 +9,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import org.json.JSONArray
 import org.json.JSONObject
 
 class AuroraNovaClient(
@@ -73,6 +75,8 @@ class AuroraNovaClient(
           var titleJson = getJson(ip, port, "/title", token)
 
           if (titleJson == null) {
+            // A 401 means the cached JWT is missing or stale, so drop it and authenticate once.
+            tokenCache.remove(cacheKey)
             token = authenticate(ip, port, username, password)
             if (token != null) {
               tokenCache[cacheKey] = token
@@ -80,35 +84,45 @@ class AuroraNovaClient(
             titleJson =
                 getJson(ip, port, "/title", token)
                     ?: throw IllegalStateException(
-                        "Aurora Nova /title failed. Check Nova plugin and credentials."
+                        "Nova rejected /title on :$port. Enable the Nova web server in Aurora and check the credentials (default xboxhttp / xboxhttp)."
                     )
           }
 
           val titleId = extractTitleId(titleJson) ?: "00000000"
           val mediaId =
-              titleJson.optStringAny("mediaid", "media_id", "MediaId", "mediaID")?.takeIf {
-                it.isNotBlank() && it != "00000000"
-              }
+              titleJson
+                  .optStringAny("mediaid", "media_id", "MediaId", "mediaID")
+                  ?.takeIf { it.isMeaningfulNovaId() }
+                  ?.stripHexPrefix()
           val tuVersion =
-              titleJson.optStringAny("titleupdate", "title_update", "title_update_version", "tu")
-                  ?.takeIf { it.isNotBlank() && it != "0" }
-          val discInfo =
-              titleJson.optStringAny("disc", "discs", "disc_number")?.takeIf { it.isNotBlank() }
+              titleJson
+                  .optStringAny("tuver", "titleupdate", "title_update", "title_update_version", "tu")
+                  ?.takeIf { it.isMeaningfulNovaId() }
+          val discInfo = titleJson.optDiscInfo()
           val exePath =
               titleJson.optStringAny("path", "executable", "xex", "fullpath")?.takeIf {
                 it.isNotBlank()
               }
+          // Nova reports the running XEX path but no display name, so fall back to its file name.
           val reportedName =
               titleJson.optStringAny("title", "name", "title_name", "game")?.takeIf {
                 it.isNotBlank()
               }
+                  ?: exePath?.let { path ->
+                    path
+                        .substringAfterLast('\\')
+                        .substringAfterLast('/')
+                        .substringBeforeLast('.', path)
+                        .takeIf { it.isNotBlank() && !it.equals("default", ignoreCase = true) }
+                  }
 
-          val tempJson =
-              getJson(ip, port, "/system/temperature", token)
-                  ?: getJson(ip, port, "/temperature", token)
-          val memJson = getJson(ip, port, "/system/memory", token) ?: getJson(ip, port, "/memory", token)
+          // Verified against Nova on a real console: only these routes exist. The
+          // /system/temperature and /system/memory variants answer 404, and /profile
+          // returns a JSON array of profiles rather than a single object.
+          val tempJson = getJson(ip, port, "/temperature", token)
+          val memJson = getJson(ip, port, "/memory", token)
           val sysJson = getJson(ip, port, "/system", token)
-          val profileJson = getJson(ip, port, "/profile", token)
+          val profileJson = getJsonArray(ip, port, "/profile", token)
 
           val telemetry = parseTelemetry(tempJson, memJson, sysJson, profileJson)
           val isXeFu =
@@ -130,25 +144,32 @@ class AuroraNovaClient(
         }
       }
 
+  /**
+   * Nova's HTTP API expects the credentials form-encoded on POST /authenticate
+   * (an application/json body is rejected by closing the socket) and answers
+   * 200 with {"token":"<jwt>"}.
+   */
   private fun authenticate(ip: String, port: Int, username: String, password: String): String? {
-    val payload =
-        JSONObject()
-            .put("username", username.ifBlank { "xboxhttp" })
-            .put("password", password.ifBlank { "xboxhttp" })
-            .toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
+    val form =
+        buildString {
+              append("username=")
+              append(URLEncoder.encode(username.ifBlank { "xboxhttp" }, "UTF-8"))
+              append("&password=")
+              append(URLEncoder.encode(password.ifBlank { "xboxhttp" }, "UTF-8"))
+            }
+            .toRequestBody("application/x-www-form-urlencoded; charset=utf-8".toMediaType())
 
-    val request = Request.Builder().url("http://$ip:$port/authentication").post(payload).build()
-    httpClient.newCall(request).execute().use { response ->
-      if (!response.isSuccessful) return null
-      val body = response.body?.string().orEmpty()
-      if (body.isBlank()) return null
-      return runCatching {
-            val json = JSONObject(body)
-            json.optStringAny("token", "jwt", "access_token", "Token")
+    val request = Request.Builder().url("http://$ip:$port/authenticate").post(form).build()
+
+    return runCatching {
+          httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return@use null
+            JSONObject(body).optStringAny("token", "jwt", "access_token", "Token")
           }
-          .getOrNull()
-    }
+        }
+        .getOrNull()
   }
 
   private fun getJson(ip: String, port: Int, path: String, token: String?): JSONObject? {
@@ -167,6 +188,46 @@ class AuroraNovaClient(
         .getOrNull()
   }
 
+  private fun getJsonArray(ip: String, port: Int, path: String, token: String?): JSONArray? {
+    val builder = Request.Builder().url("http://$ip:$port$path").get()
+    if (!token.isNullOrBlank()) {
+      builder.header("Authorization", "Bearer $token")
+    }
+    return runCatching {
+          httpClient.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank() || !body.trimStart().startsWith("[")) return@use null
+            JSONArray(body)
+          }
+        }
+        .getOrNull()
+  }
+
+  /** Nova reports disc placement as {"current":n,"count":m}. */
+  private fun JSONObject.optDiscInfo(): String? {
+    val disc = optJSONObject("disc")
+    if (disc != null) {
+      val count = disc.optInt("count", 0)
+      if (count > 0) {
+        return "Disc ${disc.optInt("current", 0)}/$count"
+      }
+    }
+    return optStringAny("discs", "disc_number")?.takeIf { it.isNotBlank() }
+  }
+
+  /** Nova reports console memory in bytes; treat implausibly large "MB" values as bytes. */
+  private fun toMb(raw: Int): Int = if (raw > 65_536) raw / (1024 * 1024) else raw
+
+  private fun String.stripHexPrefix(): String =
+      trim().removePrefix("0x").removePrefix("0X").trim()
+
+  /** Nova sends unset IDs as "0x00000000", so compare after stripping the prefix. */
+  private fun String.isMeaningfulNovaId(): Boolean {
+    val cleaned = stripHexPrefix()
+    return cleaned.isNotBlank() && cleaned != "0" && cleaned != "00000000"
+  }
+
   internal fun parseAuroraTitleJson(json: JSONObject): String? = extractTitleId(json)
 
   private fun extractTitleId(json: JSONObject): String? {
@@ -178,18 +239,24 @@ class AuroraNovaClient(
       tempJson: JSONObject?,
       memJson: JSONObject?,
       sysJson: JSONObject?,
-      profileJson: JSONObject?,
+      profiles: JSONArray?,
   ): ConsoleTelemetry? {
-    if (tempJson == null && memJson == null && sysJson == null && profileJson == null) return null
+    if (tempJson == null && memJson == null && sysJson == null && profiles == null) return null
 
     val cpu = tempJson?.optDoubleAny("cpu", "CPU", "cpu_temp")
     val gpu = tempJson?.optDoubleAny("gpu", "GPU", "gpu_temp")
     val caseTemp = tempJson?.optDoubleAny("case", "chassis", "mb", "case_temp")
     val memTemp = tempJson?.optDoubleAny("edram", "memory", "ram", "memory_temp")
-    val ramFree = memJson?.optIntAny("free", "free_mb", "available")
-    val ramTotal = memJson?.optIntAny("total", "total_mb")
-    val gamertag = profileJson?.optStringAny("gamertag", "name", "Gamertag")
-    val gamerscore = profileJson?.optIntAny("gamerscore", "score")
+    val ramFree = memJson?.optIntAny("free", "free_mb", "available")?.let { toMb(it) }
+    val ramTotal = memJson?.optIntAny("total", "total_mb")?.let { toMb(it) }
+    val activeProfile =
+        profiles?.let { list ->
+          val objects = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+          objects.firstOrNull { it.optInt("signedin", 0) == 1 } ?: objects.firstOrNull()
+        }
+    val gamertag = activeProfile?.optStringAny("gamertag", "name", "Gamertag")
+    val gamerscore = activeProfile?.optIntAny("gamerscore", "score")
+    // /system also carries cpukey and dvdkey; those are never read, shown or persisted here.
     val kernel = sysJson?.optStringAny("kernel", "kernel_version", "dash")
     val board = sysJson?.optStringAny("motherboard", "board", "console_type", "revision")
 

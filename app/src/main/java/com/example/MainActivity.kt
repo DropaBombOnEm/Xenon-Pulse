@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -51,6 +51,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.discord.DiscordNative
+import com.example.data.discord.DiscordPresence
 import com.example.model.ProtocolMode
 import com.example.ui.components.ConsoleEditorDialog
 import com.example.ui.components.LanScanDialog
@@ -87,8 +89,8 @@ private val NAV_TABS =
         NavTab(
             route = ROUTE_CATALOG,
             labelRes = R.string.nav_catalog,
-            selectedIcon = Icons.Filled.LibraryBooks,
-            unselectedIcon = Icons.Outlined.LibraryBooks,
+            selectedIcon = Icons.AutoMirrored.Filled.LibraryBooks,
+            unselectedIcon = Icons.AutoMirrored.Outlined.LibraryBooks,
             testTag = "nav_tab_catalog",
         ),
         NavTab(
@@ -108,6 +110,8 @@ class MainActivity : ComponentActivity() {
         navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
     )
     val container = (application as XenonPulseApp).container
+    // The Discord Social SDK takes its engine context from an Activity.
+    DiscordPresence.attach(this)
     setContent {
       XenonPulseTheme {
         XenonPulseRoot(container = container)
@@ -184,7 +188,7 @@ fun XenonPulseRoot(container: AppContainer) {
                     modifier = Modifier.testTag("topbar_setup_guide_button"),
                 ) {
                   Icon(
-                      imageVector = Icons.Outlined.HelpOutline,
+                      imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                       contentDescription = stringResource(id = R.string.cd_setup_guide),
                   )
                 }
@@ -313,6 +317,8 @@ fun XenonPulseRoot(container: AppContainer) {
             val preferences by consolesViewModel.preferences.collectAsStateWithLifecycle()
             val diagnosticResult by consolesViewModel.diagnosticResult.collectAsStateWithLifecycle()
             val isDiagnosing by consolesViewModel.isDiagnosing.collectAsStateWithLifecycle()
+            val discordSettings by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
+            val discordStatus by DiscordNative.status.collectAsStateWithLifecycle()
 
             ConsolesScreen(
                 consoles = consoles,
@@ -332,6 +338,9 @@ fun XenonPulseRoot(container: AppContainer) {
                 },
                 onSetPollingInterval = consolesViewModel::setPollingIntervalSeconds,
                 onSetAutoEnrich = consolesViewModel::setAutoEnrichOnline,
+                discordSettings = discordSettings,
+                discordStatus = discordStatus,
+                onUpdateDiscord = consolesViewModel::updateDiscord,
                 onOpenSetupGuide = { showSetupGuide = true },
             )
           }

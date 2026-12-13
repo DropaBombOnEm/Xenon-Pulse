@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.SettingsEthernet
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.WifiFind
 import androidx.compose.material3.AlertDialog
@@ -65,11 +68,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.local.ConsoleProfileEntity
 import com.example.model.ConnectionStatus
 import com.example.model.DiscoveredConsole
@@ -167,6 +176,7 @@ fun ConnectionPulseDot(status: ConnectionStatus, modifier: Modifier = Modifier) 
       when (status) {
         is ConnectionStatus.Connected -> MaterialTheme.colorScheme.primary
         is ConnectionStatus.Connecting -> MaterialTheme.colorScheme.tertiary
+        is ConnectionStatus.Reconnecting -> MaterialTheme.colorScheme.tertiary
         is ConnectionStatus.Error -> MaterialTheme.colorScheme.error
         is ConnectionStatus.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
       }
@@ -186,7 +196,9 @@ fun ConnectionPulseDot(status: ConnectionStatus, modifier: Modifier = Modifier) 
       )
 
   val alpha =
-      if (status is ConnectionStatus.Connected || status is ConnectionStatus.Connecting) {
+      if (status is ConnectionStatus.Connected ||
+          status is ConnectionStatus.Connecting ||
+          status is ConnectionStatus.Reconnecting) {
         pulseAlpha
       } else {
         1f
@@ -594,3 +606,73 @@ fun ConsoleEditorDialog(
       },
   )
 }
+
+/**
+ * Cover artwork for a game card: real boxart when available, the Xbox sphere for dashboards and
+ * homebrew shells (which never have boxart), and a controller glyph for everything else.
+ */
+@Composable
+fun GameCover(
+    boxartUrl: String?,
+    platform: GamePlatform,
+    sourceTag: String,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 40.dp,
+    isXeFuActive: Boolean = false,
+) {
+  val artRes = platformArtRes(platform)
+  val isHomebrewShell = sourceTag == "SYSTEM" && platform == GamePlatform.HOMEBREW
+  // Legacy rows stored the literal string "null"; genuinely dead catalogue URLs also fall back to art.
+  val remoteUrl = boxartUrl?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+  val fallbackPainter = painterResource(id = artRes ?: R.drawable.ic_xbox_logo)
+
+  when {
+    remoteUrl != null ->
+        AsyncImage(
+            model = remoteUrl,
+            contentDescription = stringResource(id = R.string.cd_game_cover),
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize(),
+            placeholder = fallbackPainter,
+            error = fallbackPainter,
+            fallback = fallbackPainter,
+        )
+    artRes != null ->
+        Image(
+            painter = painterResource(id = artRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize(),
+        )
+    isHomebrewShell ->
+        Image(
+            painter = painterResource(id = R.drawable.ic_xbox_logo),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = modifier.fillMaxSize().padding(iconSize / 2),
+        )
+    else ->
+        Icon(
+            imageVector = Icons.Outlined.SportsEsports,
+            contentDescription = null,
+            tint =
+                if (isXeFuActive || platform == GamePlatform.OG_XBOX) {
+                  MaterialTheme.colorScheme.secondary
+                } else {
+                  MaterialTheme.colorScheme.primary
+                },
+            modifier = modifier.size(iconSize),
+        )
+  }
+}
+
+/** Fallback cover art per platform, used when a title has no boxart to show. */
+private fun platformArtRes(platform: GamePlatform): Int? =
+    when (platform) {
+      GamePlatform.XBOX_360 -> R.drawable.art_xbox360
+      GamePlatform.XBLA -> R.drawable.art_xbla
+      GamePlatform.OG_XBOX -> R.drawable.art_og_xbox
+      GamePlatform.DASHBOARD -> R.drawable.art_dashboard
+      else -> null
+    }
+

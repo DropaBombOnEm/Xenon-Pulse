@@ -66,6 +66,7 @@ import com.example.R
 import com.example.data.local.GameMetadataEntity
 import com.example.model.CatalogSyncProgress
 import com.example.model.GamePlatform
+import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.PlatformBadge
 import java.text.DateFormat
@@ -363,23 +364,12 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
                   .background(MaterialTheme.colorScheme.surfaceContainerHighest),
           contentAlignment = Alignment.Center,
       ) {
-        if (!game.boxartUrl.isNullOrBlank()) {
-          AsyncImage(
-              model = game.boxartUrl,
-              contentDescription = stringResource(id = R.string.cd_game_cover),
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxSize(),
-          )
-        } else {
-          Icon(
-              imageVector = Icons.Outlined.SportsEsports,
-              contentDescription = null,
-              tint =
-                  if (platform == GamePlatform.OG_XBOX) MaterialTheme.colorScheme.secondary
-                  else MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(24.dp),
-          )
-        }
+        GameCover(
+            boxartUrl = game.boxartUrl,
+            platform = platform,
+            sourceTag = game.sourceTag,
+            iconSize = 24.dp,
+        )
       }
 
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

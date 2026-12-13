@@ -1,0 +1,165 @@
+﻿package com.example.data.discord
+
+import android.app.Activity
+import android.util.Log
+import com.example.data.local.DiscordCardText
+import com.example.data.local.DiscordSettings
+import com.example.model.GamePlatform
+
+/**
+ * What the app publishes to Discord, and when.
+ *
+ * Discord renders the elapsed bar from the timestamps it is given, so a session only needs to be
+ * sent once per title. A title must stay put for [STABLE_MS] before it is announced, and identical
+ * state is never re-sent. The worker is only (re)started when a *complete* application id changes,
+ * so typing an id digit by digit cannot thrash it.
+ */
+object DiscordPresence {
+    private const val STABLE_MS = 5_000L
+    private const val TAG = "DiscordPresence"
+
+    @Volatile private var settings = DiscordSettings()
+    @Volatile private var started = false
+    @Volatile private var runningAppId = 0L
+    @Volatile private var runningTarget = ""
+    @Volatile private var sessionStartMs = 0L
+    @Volatile private var pendingKey: String? = null
+    @Volatile private var pendingSinceMs = 0L
+    @Volatile private var sentKey: String? = null
+
+    fun attach(activity: Activity) {
+        DiscordNative.attach(activity)
+        // Settings may have arrived before the Activity existed; start once the SDK is loadable.
+        if (settings.isConfigured) applySettings(settings)
+    }
+
+    /** Called whenever settings change: starts, restarts or tears down the worker. */
+    @Synchronized
+    fun applySettings(next: DiscordSettings) {
+        settings = next
+
+        if (!next.enabled || !next.hasValidApplicationId) {
+            if (started) {
+                runCatching { DiscordNative.nativeClear() }
+                runCatching { DiscordNative.nativeStop() }
+            }
+            started = false
+            runningAppId = 0L
+            pendingKey = null
+            sentKey = null
+            DiscordNative.report(DiscordStatus.Off)
+            return
+        }
+
+        // The JNI library only exists once an Activity has attached; report and wait otherwise.
+        if (!DiscordNative.isAvailable) {
+            DiscordNative.report(DiscordStatus.Unavailable)
+            return
+        }
+
+        val id = next.applicationId.trim().toLongOrNull() ?: return
+        // Point the SDK at the chosen client before it connects: the choice is cached on connect.
+        val target = next.clientPackage.trim()
+        if (target.isNotEmpty() && DiscordClients.applyTarget(target)) {
+            Log.i(TAG, "target client package='$target'")
+        }
+        if (!started || runningAppId != id || runningTarget != target) {
+            DiscordNative.nativeStart(id)
+            started = true
+            runningAppId = id
+            runningTarget = target
+            pendingKey = null
+            sentKey = null
+            sessionStartMs = System.currentTimeMillis()
+            DiscordNative.report(DiscordStatus.Ready)
+        }
+    }
+
+    /**
+     * A game is running. [boxartUrl] is handed to Discord, which fetches it itself (no upload,
+     * no proxy).
+     */
+    @Synchronized
+    fun onGamePlaying(
+        titleId: String,
+        title: String,
+        platform: GamePlatform,
+        consoleIp: String,
+        protocolLabel: String,
+        boxartUrl: String?,
+    ) {
+        val current = settings
+        if (!current.isConfigured || !started) return
+
+        val image = DiscordCardText.imageUrl(boxartUrl, titleId, current).orEmpty()
+        val key = "$titleId|$title|$image|$consoleIp|$protocolLabel|$current"
+        if (key == sentKey) return
+
+        val now = System.currentTimeMillis()
+        // Nothing published yet (fresh start or after idle): announce immediately. Only churn
+        // between titles is debounced, which is what the stability window is for.
+        if (sentKey != null) {
+            if (key != pendingKey) {
+                pendingKey = key
+                pendingSinceMs = now
+                return
+            }
+            if (now - pendingSinceMs < STABLE_MS) return
+        }
+
+        val values =
+            mapOf(
+                "game" to title,
+                "titleId" to titleId,
+                "platform" to platform.badgeLabel,
+                "ip" to consoleIp,
+                "protocol" to protocolLabel,
+                "console" to consoleIp,
+            )
+        val details = DiscordCardText.render(current.detailsTemplate, values)
+        val state = DiscordCardText.render(current.stateTemplate, values)
+        val caption =
+            DiscordCardText.render("{platform} · {titleId}", values).ifBlank { "Xenon Pulse" }
+        val buttons = DiscordCardText.buttons(current)
+
+        DiscordNative.nativeSetPresence(
+            /* type = */ 0,
+            /* name = */ "",
+            details,
+            state,
+            /* startMs = */ if (current.showTimer) sessionStartMs else 0L,
+            /* endMs = */ 0L,
+            image,
+            caption,
+            /* smallImage = */ "",
+            /* smallText = */ "",
+            buttons.map { it.first }.toTypedArray(),
+            buttons.map { it.second }.toTypedArray(),
+            /* urgent = */ false,
+        )
+        Log.i(TAG, "publish details='$details' state='$state' image='$image' buttons=${buttons.size}")
+        sentKey = key
+    }
+
+    /** Console went idle or polling stopped: clear the card once. */
+    @Synchronized
+    fun onIdle() {
+        pendingKey = null
+        if (sentKey == null) return
+        sentKey = null
+        Log.i(TAG, "clear (console idle)")
+        if (started) runCatching { DiscordNative.nativeClear() }
+    }
+
+    @Synchronized
+    fun shutdown() {
+        pendingKey = null
+        sentKey = null
+        if (started) {
+            runCatching { DiscordNative.nativeClear() }
+            runCatching { DiscordNative.nativeStop() }
+        }
+        started = false
+        runningAppId = 0L
+    }
+}

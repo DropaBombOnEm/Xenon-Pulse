@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.WifiFind
 import androidx.compose.material3.AlertDialog
@@ -52,6 +52,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppPreferences
 import com.example.data.local.ConsoleProfileEntity
+import com.example.data.local.DiscordSettings
+import com.example.data.discord.DiscordStatus
+import com.example.ui.components.DiscordSettingsCard
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
 import com.example.ui.components.ConsoleEditorDialog
@@ -81,6 +84,9 @@ fun ConsolesScreen(
     onSetPollingInterval: (Int) -> Unit,
     onSetAutoEnrich: (Boolean) -> Unit,
     onOpenSetupGuide: () -> Unit,
+    discordSettings: DiscordSettings,
+    discordStatus: DiscordStatus,
+    onUpdateDiscord: (DiscordSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   var editingConsole by remember { mutableStateOf<ConsoleProfileEntity?>(null) }
@@ -92,6 +98,15 @@ fun ConsolesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      item {
+        DiscordSettingsCard(
+            settings = discordSettings,
+            status = discordStatus,
+            onUpdate = onUpdateDiscord,
+        )
+      }
+
+
       item {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -173,7 +188,7 @@ fun ConsolesScreen(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(2, 4, 8, 15).forEach { sec ->
+                listOf(2, 4, 8, 15, 30).forEach { sec ->
                   FilterChip(
                       selected = preferences.pollingIntervalSeconds == sec,
                       onClick = { onSetPollingInterval(sec) },
@@ -208,7 +223,7 @@ fun ConsolesScreen(
                 onClick = onOpenSetupGuide,
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_setup_guide_button"),
             ) {
-              Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Text("View Console Setup & Requirements")
             }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stylised Xbox sphere mark used for dashboard/system cards that have no boxart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+  <path
+      android:fillColor="#107C10"
+      android:pathData="M48,4a44,44 0 1,0 0,88a44,44 0 1,0 0,-88z" />
+
+  <path
+      android:pathData="M30,30 C41,43 55,57 66,66"
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="9"
+      android:strokeLineCap="round" />
+
+  <path
+      android:pathData="M66,30 C55,43 41,57 30,66"
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="9"
+      android:strokeLineCap="round" />
+
+</vector>

@@ -67,4 +67,25 @@ object SystemTitleRegistry {
               isDetailsCached = true,
           ),
       )
+
+  /**
+   * Dashboards and homebrew shells report title ID 00000000 over Nova/XBDM, so identify them from
+   * the running executable path instead. Matching is case-insensitive on a normalised path.
+   */
+  private val executablePathHints: List<Pair<String, String>> =
+      listOf(
+          "\\aurora\\aurora.xex" to "00000166",
+          "freestyledash" to "F5D20000",
+          "\\fsd\\" to "F5D20000",
+          "fsd.xex" to "F5D20000",
+          "xexmenu" to "FFFF0055",
+          "avatar editor" to "FFFE07DF",
+          "xshell.xex" to "FFFE07D1",
+      )
+
+  fun titleIdForExecutablePath(path: String?): String? {
+    if (path.isNullOrBlank()) return null
+    val normalized = path.replace('/', '\\').lowercase()
+    return executablePathHints.firstOrNull { (hint, _) -> normalized.contains(hint) }?.second
+  }
 }

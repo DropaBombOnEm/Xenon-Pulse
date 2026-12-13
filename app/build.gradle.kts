@@ -10,6 +10,7 @@ plugins {
 
 android {
   namespace = "com.example"
+  ndkVersion = "28.2.13676358"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
@@ -18,6 +19,11 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+
+    // Only the ABIs the Discord partner SDK ships (and the emulator can run).
+    ndk {
+      abiFilters += listOf("arm64-v8a", "x86_64")
+    }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -62,6 +68,13 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    // Required: the Discord AAR carries its native side as a prefab CMake package.
+    prefab = true
+  }
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+    }
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -124,6 +137,8 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Discord Social SDK (vendored AAR; see vendor/discord_social_sdk/NOTICE.md).
+  implementation(group = "", name = "discord_partner_sdk", ext = "aar")
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

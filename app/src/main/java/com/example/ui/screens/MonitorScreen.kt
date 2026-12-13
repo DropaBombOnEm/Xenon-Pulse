@@ -30,7 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DiscFull
 import androidx.compose.material.icons.outlined.Gamepad
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Pause
@@ -77,12 +77,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.isHostTitleId
 import com.example.data.local.ConsoleProfileEntity
 import com.example.data.local.GameMetadataEntity
 import com.example.model.ConnectionStatus
 import com.example.model.ConsolePollResult
 import com.example.model.ConsoleTelemetry
 import com.example.model.GamePlatform
+import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.ConnectionPulseDot
 import com.example.ui.components.PlatformBadge
@@ -310,7 +312,7 @@ private fun DisconnectedOnboardingView(
             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboarding_setup_guide_button"),
         ) {
           Icon(
-              imageVector = Icons.Outlined.HelpOutline,
+              imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
               contentDescription = null,
               modifier = Modifier.size(18.dp),
           )
@@ -408,6 +410,8 @@ private fun ActiveConsoleHeaderCard(
                     "${activeConsole.ipAddress} • ${connectionStatus.protocolLabel}"
                 is ConnectionStatus.Connecting ->
                     "${activeConsole.ipAddress} • Connecting…"
+                is ConnectionStatus.Reconnecting ->
+                    "${activeConsole.ipAddress} • Reconnecting…"
                 is ConnectionStatus.Error ->
                     "${activeConsole.ipAddress} • Offline / Unreachable"
                 is ConnectionStatus.Disconnected -> activeConsole.ipAddress
@@ -466,7 +470,7 @@ private fun ActiveConsoleHeaderCard(
             modifier = Modifier.testTag("header_setup_guide_button"),
         ) {
           Icon(
-              imageVector = Icons.Outlined.HelpOutline,
+              imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
               contentDescription = stringResource(id = R.string.cd_setup_guide),
           )
         }
@@ -547,26 +551,13 @@ private fun GameHeroCard(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-          if (!game?.boxartUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = game?.boxartUrl,
-                contentDescription = stringResource(id = R.string.cd_game_cover),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-          } else {
-            Icon(
-                imageVector = Icons.Outlined.SportsEsports,
-                contentDescription = null,
-                tint =
-                    if (poll.isXeFuActive || platform == GamePlatform.OG_XBOX) {
-                      MaterialTheme.colorScheme.secondary
-                    } else {
-                      MaterialTheme.colorScheme.primary
-                    },
-                modifier = Modifier.size(40.dp),
-            )
-          }
+          GameCover(
+              boxartUrl = game?.boxartUrl,
+              platform = platform,
+              sourceTag = game?.sourceTag.orEmpty(),
+              iconSize = 40.dp,
+              isXeFuActive = poll.isXeFuActive,
+          )
         }
 
         Column(
@@ -659,11 +650,17 @@ private fun GameCapabilitiesAndMetadataCard(
           style = MaterialTheme.typography.titleMedium,
       )
 
+      // A compat host is never a real title, so it must not show 360 title-update chips.
+      val isCompatHost =
+          poll.isXeFuActive ||
+              game?.isBackwardsCompatOg == true ||
+              isHostTitleId(poll.titleId)
+
       FlowRow(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        if (poll.isXeFuActive || game?.isBackwardsCompatOg == true) {
+        if (isCompatHost) {
           CapabilityChip(
               icon = Icons.Outlined.Gamepad,
               label = "XeFu OG Backwards Compat",
@@ -679,29 +676,30 @@ private fun GameCapabilitiesAndMetadataCard(
               accentColor = MaterialTheme.colorScheme.primary,
           )
         }
-        if ((game?.titleUpdatesCount ?: 0) > 0) {
+        if (!isCompatHost && (game?.titleUpdatesCount ?: 0) > 0) {
           CapabilityChip(
               icon = Icons.Outlined.SystemUpdate,
               label = "${game?.titleUpdatesCount} Title Updates",
           )
         }
-        if (!poll.titleUpdateVersion.isNullOrBlank()) {
+        if (!isCompatHost && !poll.titleUpdateVersion.isNullOrBlank()) {
           CapabilityChip(
               icon = Icons.Outlined.SystemUpdate,
               label = "Active TU v${poll.titleUpdateVersion}",
               highlighted = true,
           )
         }
-        if (!poll.discInfo.isNullOrBlank()) {
+        val discLabel = poll.discInfo.orEmpty()
+        if (discLabel.isNotBlank()) {
           CapabilityChip(
               icon = Icons.Outlined.DiscFull,
-              label = "Disc ${poll.discInfo}",
+              label = if (discLabel.startsWith("Disc")) discLabel else "Disc $discLabel",
           )
         }
         if (!game?.userRating.isNullOrBlank()) {
           CapabilityChip(
               icon = Icons.Outlined.Star,
-              label = "Rating ${game?.userRating}",
+              label = "Rating ${game.userRating}",
               highlighted = true,
               accentColor = MaterialTheme.colorScheme.tertiary,
           )
@@ -782,7 +780,8 @@ private fun RuntimeAndTelemetryCard(
           style = MaterialTheme.typography.titleMedium,
       )
 
-      if (!poll.executablePath.isNullOrBlank()) {
+      val executablePath = poll.executablePath
+      if (!executablePath.isNullOrBlank()) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(10.dp),
@@ -797,7 +796,12 @@ private fun RuntimeAndTelemetryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = poll.executablePath,
+                text =
+                    if (executablePath.contains("Package_", ignoreCase = true)) {
+                      "Installed package • ${executablePath.substringAfterLast('\\')}"
+                    } else {
+                      executablePath.removePrefix("\\Device\\Harddisk0\\").removePrefix("\\Device\\")
+                    },
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = MonoFontFamily,
             )

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.ConsoleConnectionRepository
+import com.example.data.discord.DiscordPresence
 import com.example.data.GameCatalogRepository
 import com.example.data.local.ConsoleProfileEntity
 import com.example.data.local.GameMetadataEntity
@@ -20,7 +21,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+
+/** A single poll must never stall the loop, and one miss must not look like a disconnect. */
+private const val POLL_TIMEOUT_MS = 8_000L
+private const val FAILURE_TOLERANCE = 2
 
 data class MonitorUiState(
     val activeConsole: ConsoleProfileEntity? = null,
@@ -30,7 +36,7 @@ data class MonitorUiState(
     val resolvedGame: GameMetadataEntity? = null,
     val isEnrichingGame: Boolean = false,
     val isLivePollingEnabled: Boolean = true,
-    val pollingIntervalSeconds: Int = 4,
+    val pollingIntervalSeconds: Int = 8,
     val offlineCatalogCount: Int = 0,
     val lastUpdatedEpochMs: Long? = null,
 )
@@ -54,7 +60,8 @@ class MonitorViewModel(
   private var pollingJob: Job? = null
   private var scanJob: Job? = null
   private var currentPolledConsoleId: Long? = null
-  private var currentPollInterval: Int = 4
+  private var currentPollInterval: Int = 8
+  private var consecutiveFailures: Int = 0
   private var autoEnrichEnabled: Boolean = true
 
   private val baseFlow =
@@ -129,6 +136,7 @@ class MonitorViewModel(
     pollingJob =
         viewModelScope.launch {
           connectionStatus.value = ConnectionStatus.Connecting
+          consecutiveFailures = 0
           while (isActive && livePollingEnabled.value) {
             executeSinglePoll(console)
             delay(currentPollInterval * 1000L)
@@ -140,7 +148,8 @@ class MonitorViewModel(
     val active = uiState.value.activeConsole ?: return
     viewModelScope.launch {
       if (connectionStatus.value is ConnectionStatus.Disconnected ||
-          connectionStatus.value is ConnectionStatus.Error) {
+          connectionStatus.value is ConnectionStatus.Error ||
+          connectionStatus.value is ConnectionStatus.Reconnecting) {
         connectionStatus.value = ConnectionStatus.Connecting
       }
       executeSinglePoll(active)
@@ -148,27 +157,50 @@ class MonitorViewModel(
   }
 
   private suspend fun executeSinglePoll(console: ConsoleProfileEntity) {
-    val result = consoleRepository.pollConsole(console)
+    val result =
+        withTimeoutOrNull(POLL_TIMEOUT_MS) { consoleRepository.pollConsole(console) }
+            ?: Result.failure(
+                IllegalStateException(
+                    "No response from ${console.ipAddress} within ${POLL_TIMEOUT_MS / 1000}s"
+                )
+            )
     result.fold(
         onSuccess = { poll ->
+          consecutiveFailures = 0
           connectionStatus.value = ConnectionStatus.Connected(poll.activeProtocolLabel)
           pollResult.value = poll
           lastUpdated.value = System.currentTimeMillis()
           consoleRepository.markConnected(console.id)
+          // Publish presence from a DB-only lookup first: network enrichment must never delay it.
+          // Pre-publish only when a cached row exists: clearing on a cache miss would make the
+          // post-enrichment publish re-announce on every poll.
+          catalogRepository.getByTitleId(poll.titleId)?.let { cached ->
+            publishPresence(poll, cached, console)
+          }
           val game =
               catalogRepository.resolveGameForPoll(
                   poll = poll,
                   allowOnlineEnrichment = autoEnrichEnabled,
               )
           resolvedGame.value = game
+          // Re-publish only if enrichment produced a different title; dedupe swallows no-ops.
+          publishPresence(poll, game, console)
         },
         onFailure = { error ->
+          consecutiveFailures++
           connectionStatus.value =
-              ConnectionStatus.Error(
-                  message = error.message ?: "Console unreachable at ${console.ipAddress}",
-                  troubleshootingHint =
-                      "Verify both devices share the same Wi-Fi/LAN subnet, client isolation is off, and Aurora Nova (:9999) or DashLaunch xbdm.xex (:730) is active.",
-              )
+              if (consecutiveFailures < FAILURE_TOLERANCE) {
+                // xbdm.xex occasionally refuses a single poll; keep the last known game visible.
+                ConnectionStatus.Reconnecting(
+                    message = error.message ?: "Reconnecting to ${console.ipAddress}…"
+                )
+              } else {
+                ConnectionStatus.Error(
+                    message = error.message ?: "Console unreachable at ${console.ipAddress}",
+                    troubleshootingHint =
+                        "Verify both devices share the same Wi-Fi/LAN subnet, client isolation is off, and Aurora Nova (:9999) or DashLaunch xbdm.xex (:730) is active.",
+                )
+              }
         },
     )
   }
@@ -256,6 +288,25 @@ class MonitorViewModel(
       val enriching: Boolean,
       val updated: Long?,
   )
+
+  private fun publishPresence(
+      poll: ConsolePollResult,
+      game: GameMetadataEntity?,
+      console: ConsoleProfileEntity,
+  ) {
+    if (game == null) {
+      DiscordPresence.onIdle()
+      return
+    }
+    DiscordPresence.onGamePlaying(
+        titleId = poll.titleId,
+        title = game.title,
+        platform = game.resolvedPlatform(),
+        consoleIp = console.ipAddress,
+        protocolLabel = poll.activeProtocolLabel,
+        boxartUrl = game.boxartUrl,
+    )
+  }
 
   companion object {
     fun factory(
