@@ -5,6 +5,8 @@ import android.util.Log
 import com.example.data.local.DiscordCardText
 import com.example.data.local.DiscordSettings
 import com.example.model.GamePlatform
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * What the app publishes to Discord, and when.
@@ -79,8 +81,7 @@ object DiscordPresence {
      * A game is running. [boxartUrl] is handed to Discord, which fetches it itself (no upload,
      * no proxy).
      */
-    @Synchronized
-    fun onGamePlaying(
+    suspend fun onGamePlaying(
         titleId: String,
         title: String,
         platform: GamePlatform,
@@ -91,7 +92,27 @@ object DiscordPresence {
         val current = settings
         if (!current.isConfigured || !started) return
 
-        val image = DiscordCardText.imageUrl(boxartUrl, titleId, current).orEmpty()
+        // Resolve artwork before taking the lock: verification is network IO and must never block
+        // the idle/teardown paths. A URL that fails the probe is dropped instead of published,
+        // because Discord renders its "?" glyph for anything it cannot fetch.
+        val candidates =
+            DiscordCardText.imageCandidates(boxartUrl, titleId, title, platform, current)
+        val image = withContext(Dispatchers.IO) { DiscordArtwork.resolve(candidates) }.orEmpty()
+        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image)
+    }
+
+    @Synchronized
+    private fun publishLocked(
+        titleId: String,
+        title: String,
+        platform: GamePlatform,
+        consoleIp: String,
+        protocolLabel: String,
+        image: String,
+    ) {
+        val current = settings
+        if (!current.isConfigured || !started) return
+
         val key = "$titleId|$title|$image|$consoleIp|$protocolLabel|$current"
         if (key == sentKey) return
 

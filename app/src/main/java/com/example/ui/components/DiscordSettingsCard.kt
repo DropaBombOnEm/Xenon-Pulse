@@ -124,8 +124,8 @@ fun DiscordSettingsCard(
           "Image source: " +
               (settings.customImageUrl.trim().takeIf { it.startsWith("https://") }
                   ?: if (!settings.showBoxart) "none"
-                  else if (settings.useX360DbArtwork) "x360db cover by title id (https)"
-                  else "boxart, https only"),
+                  else if (settings.useX360DbArtwork) "x360db + libretro boxart (https, verified)"
+                  else "boxart, https only (verified)"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

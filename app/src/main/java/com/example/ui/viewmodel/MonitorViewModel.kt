@@ -289,7 +289,7 @@ class MonitorViewModel(
       val updated: Long?,
   )
 
-  private fun publishPresence(
+  private suspend fun publishPresence(
       poll: ConsolePollResult,
       game: GameMetadataEntity?,
       console: ConsoleProfileEntity,

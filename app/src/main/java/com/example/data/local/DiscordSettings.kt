@@ -1,5 +1,7 @@
 package com.example.data.local
 
+import com.example.model.GamePlatform
+
 /**
  * Everything the user can tune about the Discord card. Off by default; nothing is published
  * until an application ID is supplied by the user.
@@ -75,27 +77,68 @@ object DiscordCardText {
   }
 
   /**
-   * Discord fetches remote images over TLS, so only https URLs are ever sent — a plain-http
-   * boxart URL renders as a broken-image icon. A custom URL wins when set.
+   * Every artwork URL the card may use, best first. Discord fetches these itself over TLS, so only
+   * https is ever offered; a plain-http boxart URL renders as a broken-image icon.
+   *
+   * The list is a *candidate* list on purpose: Discord draws its "unknown asset" glyph for anything
+   * that does not load, so the caller verifies each entry over HTTP before publishing. x360db is
+   * keyed by title id but only covers 360-era titles, while libretro-thumbnails mirrors real OG
+   * Xbox boxart by name (the region suffix is unknown until probed).
    */
-  fun imageUrl(candidate: String?, titleId: String?, settings: DiscordSettings): String? {
+  fun imageCandidates(
+      boxartUrl: String?,
+      titleId: String?,
+      title: String?,
+      platform: GamePlatform?,
+      settings: DiscordSettings,
+  ): List<String> {
     val custom = settings.customImageUrl.trim()
-    if (custom.startsWith("https://")) return custom.take(300)
-    if (!settings.showBoxart) return null
-    val url = candidate?.trim().orEmpty()
-    if (url.startsWith("https://")) return url.take(300)
-    // Boxart is usually http://download.xbox.com/... which Discord cannot fetch. The x360db repo
-    // serves the same artwork over https, addressed by title id.
-    if (settings.useX360DbArtwork) {
-      val tid = titleId?.trim()?.uppercase().orEmpty()
-      val isRealTitle = tid.matches(Regex("[0-9A-F]{8}")) &&
-          tid != "00000000" &&
-          tid != "FFFE07D1" &&
-          tid != "FFFE07D2"
-      if (isRealTitle) {
-        return "https://raw.githubusercontent.com/xenia-manager/x360db/main/titles/$tid/artwork/boxart.jpg"
-      }
+    if (custom.startsWith("https://")) return listOf(custom.take(300))
+    if (!settings.showBoxart) return emptyList()
+
+    val urls = LinkedHashSet<String>()
+    val supplied = boxartUrl?.trim().orEmpty()
+    if (supplied.startsWith("https://")) urls += supplied.take(300)
+
+    val tid = titleId?.trim()?.uppercase().orEmpty()
+    val isRealTitle = tid.matches(Regex("[0-9A-F]{8}")) &&
+        tid != "00000000" &&
+        tid != "FFFE07D1" &&
+        tid != "FFFE07D2"
+    if (!isRealTitle) return urls.toList()
+
+    val isOgXbox = platform == GamePlatform.OG_XBOX
+    if (settings.useX360DbArtwork && !isOgXbox) {
+      urls += "https://raw.githubusercontent.com/xenia-manager/x360db/main/titles/$tid/artwork/boxart.jpg"
     }
-    return null
+    urls += libretroCandidates(title, isOgXbox)
+    return urls.toList()
   }
+
+  /** libretro-thumbnails stores boxart as `<name> (<region>).png` under a per-platform repo. */
+  private fun libretroCandidates(title: String?, isOgXbox: Boolean): List<String> {
+    val base =
+        title
+            ?.replace(Regex("""[\\/:*?"<>|]"""), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.removeSuffix(".")
+            .orEmpty()
+    if (base.isEmpty()) return emptyList()
+    val repo = if (isOgXbox) "Microsoft_-_Xbox" else "Microsoft_-_Xbox_360"
+    return REGIONS.mapNotNull { region ->
+      runCatching {
+            java.net.URI(
+                    "https",
+                    "raw.githubusercontent.com",
+                    "/libretro-thumbnails/$repo/master/Named_Boxarts/$base ($region).png",
+                    null,
+                )
+                .toASCIIString()
+          }
+          .getOrNull()
+    }
+  }
+
+  private val REGIONS = listOf("USA", "Europe", "World", "USA, Europe")
 }
