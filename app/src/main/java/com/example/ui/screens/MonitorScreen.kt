@@ -744,6 +744,18 @@ private fun GameCapabilitiesAndMetadataCard(
         )
       }
 
+      // IGDB's `storyline` is a sparse, optional field: it is shown when present and skipped when
+      // absent (most titles only carry a summary), never duplicated.
+      val storyline = game?.storyline?.takeIf { it.isNotBlank() && it != desc }
+      if (storyline != null) {
+        Text("Story", style = MaterialTheme.typography.labelSmall)
+        Text(
+            text = storyline,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
       if (game != null) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           MetadataRow("Developer", game.developer)
