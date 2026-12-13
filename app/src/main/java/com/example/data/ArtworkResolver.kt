@@ -1,22 +1,22 @@
-package com.example.data.discord
+package com.example.data
 
 import android.util.Log
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Verifies artwork URLs before they reach Discord.
+ * Verifies artwork URLs before anything displays or publishes them.
  *
- * Discord fetches activity images itself and draws an "unknown asset" glyph for anything that 404s
- * or is not an image, so a dead URL is worse than no image at all. Each candidate is probed with a
- * HEAD request and the verdict is memoised for the process lifetime, which keeps the per-title cost
- * to one round trip and stops failed lookups from repeating on every poll.
+ * Discord fetches activity images itself and draws an "unknown asset" glyph for anything that 404s,
+ * and Coil happily renders an error state for a dead URL, so a candidate list is probed with a HEAD
+ * request first. Verdicts are memoised for the process lifetime, which keeps the cost to one round
+ * trip per URL instead of one per poll.
  */
-object DiscordArtwork {
-    private const val TAG = "DiscordArtwork"
+object ArtworkResolver {
+    private const val TAG = "ArtworkResolver"
     private const val TIMEOUT_MS = 1500
     private const val REQUEST_USER_AGENT = "XenonPulse/1.0"
-    private const val MAX_VERDICTS = 128
+    private const val MAX_VERDICTS = 256
 
     /** url -> itself when it really serves an image, "" when it is dead. */
     private val verdicts = HashMap<String, String>()

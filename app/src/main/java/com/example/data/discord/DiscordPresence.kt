@@ -2,6 +2,7 @@
 
 import android.app.Activity
 import android.util.Log
+import com.example.data.ArtworkResolver
 import com.example.data.local.DiscordCardText
 import com.example.data.local.DiscordSettings
 import com.example.model.GamePlatform
@@ -97,7 +98,7 @@ object DiscordPresence {
         // because Discord renders its "?" glyph for anything it cannot fetch.
         val candidates =
             DiscordCardText.imageCandidates(boxartUrl, titleId, title, platform, current)
-        val image = withContext(Dispatchers.IO) { DiscordArtwork.resolve(candidates) }.orEmpty()
+        val image = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) }.orEmpty()
         publishLocked(titleId, title, platform, consoleIp, protocolLabel, image)
     }
 

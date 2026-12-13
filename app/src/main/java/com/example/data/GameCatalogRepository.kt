@@ -105,10 +105,34 @@ class GameCatalogRepository(
     }
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
-      return existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
+      return ensureArtwork(
+          existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
+      )
     }
 
-    return existing
+    return existing?.let { ensureArtwork(it) }
+  }
+
+  /**
+   * Original Xbox rows ship without artwork and x360db only indexes 360 titles, so only libretro
+   * matches them. The first URL that really serves an image is persisted with the row, which keeps
+   * the card and the catalogue from probing the network again on every poll.
+   */
+  private suspend fun ensureArtwork(entity: GameMetadataEntity): GameMetadataEntity {
+    if (entity.platform == GamePlatform.DASHBOARD.name) return entity
+    if (entity.boxartUrl.orEmpty().startsWith("https://")) return entity
+    val candidates =
+        ArtworkSources.candidates(
+            boxartUrl = entity.boxartUrl,
+            titleId = entity.titleId,
+            title = entity.title,
+            platform = entity.resolvedPlatform(),
+        )
+    if (candidates.isEmpty()) return entity
+    val resolved = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) } ?: return entity
+    val updated = entity.copy(boxartUrl = resolved)
+    gameDao.upsert(updated)
+    return updated
   }
 
   private fun xefuHostEntity(): GameMetadataEntity =
