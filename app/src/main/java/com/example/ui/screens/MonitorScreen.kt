@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -730,12 +731,7 @@ private fun GameCapabilitiesAndMetadataCard(
 
       val desc = game?.fullDescription ?: game?.shortDescription
       if (!desc.isNullOrBlank()) {
-        Text("Summary", style = MaterialTheme.typography.labelSmall)
-        Text(
-            text = desc,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        TextBlock(title = "Summary", body = desc)
       } else {
         Text(
             text =
@@ -749,53 +745,89 @@ private fun GameCapabilitiesAndMetadataCard(
       // absent (most titles only carry a summary), never duplicated.
       val storyline = game?.storyline?.takeIf { it.isNotBlank() && it != desc }
       if (storyline != null) {
-        Text("Story", style = MaterialTheme.typography.labelSmall)
-        Text(
-            text = storyline,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        TextBlock(title = "Story", body = storyline)
       }
 
       if (game != null) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          MetadataRow("Developer", game.developer)
-          MetadataRow("Publisher", game.publisher)
-          MetadataRow("Release Date", game.releaseDate)
-          MetadataRow("Genres", game.genreList().joinToString(" • ").ifBlank { null })
-          MetadataRow("Themes", game.themes.ifBlank { null })
-          MetadataRow("Game Modes", game.gameModes.ifBlank { null })
-          MetadataRow("Perspective", game.playerPerspectives.ifBlank { null })
-          MetadataRow("Platforms", game.platforms.ifBlank { null })
-          MetadataRow("Keywords", game.keywords.ifBlank { null })
-          MetadataRow("Also known as", game.alternateTitles.ifBlank { null })
-          MetadataRow(
-              "IGDB Rating",
-              game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
-          )
-        }
+        MetadataTable(
+            "Developer" to game.developer,
+            "Publisher" to game.publisher,
+            "Release Date" to game.releaseDate,
+            "Genres" to game.genreList().joinToString(" • ").ifBlank { null },
+            "Themes" to game.themes.ifBlank { null },
+            "Game Modes" to game.gameModes.ifBlank { null },
+            "Perspective" to game.playerPerspectives.ifBlank { null },
+            "Platforms" to game.platforms.ifBlank { null },
+            "Keywords" to game.keywords.ifBlank { null },
+            "Also known as" to game.alternateTitles.ifBlank { null },
+            "IGDB Rating" to
+                game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
+        )
       }
     }
   }
 }
 
 @Composable
-private fun MetadataRow(label: String, value: String?) {
+private fun MetadataRow(label: String, value: String?, striped: Boolean) {
   if (value.isNullOrBlank()) return
   Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+          Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(8.dp))
+              .background(
+                  if (striped) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                  else Color.Transparent
+              )
+              .padding(horizontal = 8.dp, vertical = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
         text = label,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Spacer(modifier = Modifier.width(12.dp))
     Text(
         text = value,
         style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f, fill = false),
+    )
+  }
+}
+
+/**
+ * Zebra-striped key/value table. Blank values are dropped *before* the stripe index is assigned, so
+ * a missing IGDB field (keywords, alt titles) does not flip the alternation for every row after it.
+ */
+@Composable
+private fun MetadataTable(vararg rows: Pair<String, String?>) {
+  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    rows
+        .filter { !it.second.isNullOrBlank() }
+        .forEachIndexed { index, row -> MetadataRow(row.first, row.second, striped = index % 2 == 1) }
+  }
+}
+
+@Composable
+private fun TextBlock(title: String, body: String) {
+  Column(
+      modifier =
+          Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(8.dp))
+              .background(MaterialTheme.colorScheme.surfaceContainerLow)
+              .padding(horizontal = 8.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(text = title, style = MaterialTheme.typography.titleSmall)
+    Text(
+        text = body,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
 }
@@ -909,8 +941,10 @@ private fun RuntimeAndTelemetryCard(
           }
         }
 
-        MetadataRow("Motherboard", telemetry.motherboard)
-        MetadataRow("Kernel / Dash", telemetry.kernelVersion)
+        MetadataTable(
+            "Motherboard" to telemetry.motherboard,
+            "Kernel / Dash" to telemetry.kernelVersion,
+        )
       } else {
         Text(
             text =
