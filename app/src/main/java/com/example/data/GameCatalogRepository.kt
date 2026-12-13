@@ -146,7 +146,9 @@ class GameCatalogRepository(
         entity.developer.isNullOrBlank() ||
             entity.publisher.isNullOrBlank() ||
             entity.releaseDate.isNullOrBlank() ||
-            entity.genres.isBlank()
+            entity.genres.isBlank() ||
+            // Rows enriched by an older build lack the extras; give them one refresh.
+            entity.themes.isBlank()
     if (!missing) return entity
     val titleId = entity.titleId
     val now = System.currentTimeMillis()
@@ -190,6 +192,15 @@ class GameCatalogRepository(
             releaseDate = entity.releaseDate ?: facts.releaseDate,
             genres = entity.genres.ifBlank { facts.genres.orEmpty() },
             shortDescription = entity.shortDescription ?: facts.synopsis,
+            themes = entity.themes.ifBlank { facts.themes.orEmpty() },
+            gameModes = entity.gameModes.ifBlank { facts.gameModes.orEmpty() },
+            playerPerspectives =
+                entity.playerPerspectives.ifBlank { facts.playerPerspectives.orEmpty() },
+            platforms = entity.platforms.ifBlank { facts.platforms.orEmpty() },
+            keywords = entity.keywords.ifBlank { facts.keywords.orEmpty() },
+            alternateTitles = entity.alternateTitles.ifBlank { facts.alternateTitles.orEmpty() },
+            storyline = entity.storyline ?: facts.storyline,
+            igdbRating = entity.igdbRating ?: facts.rating,
         )
     gameDao.upsert(enriched)
     return enriched

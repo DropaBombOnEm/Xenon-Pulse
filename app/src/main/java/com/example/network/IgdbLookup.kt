@@ -22,6 +22,14 @@ data class GameFacts(
     val releaseDate: String? = null,
     val genres: String? = null,
     val synopsis: String? = null,
+    val themes: String? = null,
+    val gameModes: String? = null,
+    val playerPerspectives: String? = null,
+    val platforms: String? = null,
+    val keywords: String? = null,
+    val alternateTitles: String? = null,
+    val storyline: String? = null,
+    val rating: Double? = null,
 ) {
   val isEmpty: Boolean
     get() =
@@ -29,7 +37,15 @@ data class GameFacts(
             publisher == null &&
             releaseDate == null &&
             genres == null &&
-            synopsis == null
+            synopsis == null &&
+            themes == null &&
+            gameModes == null &&
+            playerPerspectives == null &&
+            platforms == null &&
+            keywords == null &&
+            alternateTitles == null &&
+            storyline == null &&
+            rating == null
 }
 
 /**
@@ -56,7 +72,9 @@ class IgdbLookup(
         runCatching {
               val token = bearerToken(clientId, clientSecret) ?: return@runCatching null
               val query =
-                  "search \"$title\"; fields name,summary,first_release_date,genres.name,platforms," +
+                  "search \"$title\"; fields name,summary,storyline,rating,first_release_date," +
+                      "genres.name,themes.name,game_modes.name,player_perspectives.name," +
+                      "platforms.name,keywords.name,alternative_names.name," +
                       "involved_companies.developer,involved_companies.publisher," +
                       "involved_companies.company.name; limit 10;"
               val request =
@@ -135,16 +153,7 @@ internal fun parseIgdbGames(games: JSONArray, title: String): GameFacts? {
     }
   }
 
-  val genres =
-      game.optJSONArray("genres")
-          ?.let { array ->
-            (0 until array.length()).mapNotNull { index ->
-              array.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
-            }
-          }
-          .orEmpty()
-          .distinct()
-          .take(3)
+  val genres = nameLabels(game.optJSONArray("genres")).take(3)
 
   val facts =
       GameFacts(
@@ -154,8 +163,27 @@ internal fun parseIgdbGames(games: JSONArray, title: String): GameFacts? {
           genres = genres.joinToString(", ").ifBlank { null },
           synopsis =
               game.optString("summary").takeIf { it.isNotBlank() }?.let { truncateAtSentence(it, 420) },
+          themes = nameLabels(game.optJSONArray("themes")).joinToString(", ").ifBlank { null },
+          gameModes = nameLabels(game.optJSONArray("game_modes")).joinToString(", ").ifBlank { null },
+          playerPerspectives =
+              nameLabels(game.optJSONArray("player_perspectives")).joinToString(", ").ifBlank { null },
+          platforms = nameLabels(game.optJSONArray("platforms")).take(6).joinToString(", ").ifBlank { null },
+          keywords = nameLabels(game.optJSONArray("keywords")).take(8).joinToString(", ").ifBlank { null },
+          alternateTitles =
+              nameLabels(game.optJSONArray("alternative_names")).take(3).joinToString(", ").ifBlank { null },
+          storyline =
+              game.optString("storyline").takeIf { it.isNotBlank() }?.let { truncateAtSentence(it, 600) },
+          rating = game.optDouble("rating", Double.NaN).takeIf { !it.isNaN() },
       )
   return facts.takeUnless { it.isEmpty }
+}
+
+/** IGDB expands these as `[{ "name": … }]` once the query asks for `.name`. */
+private fun nameLabels(array: JSONArray?): List<String> {
+  if (array == null) return emptyList()
+  return (0 until array.length())
+      .mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
+      .distinct()
 }
 
 /** IGDB platform ids: 11 is Xbox (original), 12 is Xbox 360. */

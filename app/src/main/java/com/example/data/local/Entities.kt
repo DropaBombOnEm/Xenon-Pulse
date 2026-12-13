@@ -42,6 +42,15 @@ data class GameMetadataEntity(
     val isBackwardsCompatOg: Boolean = false,
     val isDetailsCached: Boolean = false,
     val sourceTag: String = "ONLINE",
+    // IGDB extras: comma-separated labels, mirroring `genres`.
+    val themes: String = "",
+    val gameModes: String = "",
+    val playerPerspectives: String = "",
+    val platforms: String = "",
+    val keywords: String = "",
+    val alternateTitles: String = "",
+    val storyline: String? = null,
+    val igdbRating: Double? = null,
     val updatedAtMs: Long = System.currentTimeMillis(),
 ) {
   fun resolvedPlatform(): GamePlatform =

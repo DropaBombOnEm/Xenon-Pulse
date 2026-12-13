@@ -750,6 +750,16 @@ private fun GameCapabilitiesAndMetadataCard(
           MetadataRow("Publisher", game.publisher)
           MetadataRow("Release Date", game.releaseDate)
           MetadataRow("Genres", game.genreList().joinToString(" • ").ifBlank { null })
+          MetadataRow("Themes", game.themes.ifBlank { null })
+          MetadataRow("Game Modes", game.gameModes.ifBlank { null })
+          MetadataRow("Perspective", game.playerPerspectives.ifBlank { null })
+          MetadataRow("Platforms", game.platforms.ifBlank { null })
+          MetadataRow("Keywords", game.keywords.ifBlank { null })
+          MetadataRow("Also known as", game.alternateTitles.ifBlank { null })
+          MetadataRow(
+              "IGDB Rating",
+              game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
+          )
         }
       }
     }
