@@ -196,6 +196,12 @@ fun XenonPulseRoot(container: AppContainer) {
     monitorViewModel.refreshNow()
     onPauseOrDispose {}
   }
+  // The Discord SDK can only attach to a live Activity; start it once composition is up so a
+  // recreated process still publishes presence.
+  LaunchedEffect(Unit) {
+    kotlinx.coroutines.delay(1_200)
+    DiscordPresence.retryStart()
+  }
   LaunchedEffect(
       monitorState.activeConsole?.id,
       monitorState.isLivePollingEnabled,

@@ -38,7 +38,9 @@ object ArtworkResolver {
         return null
     }
 
-    private fun probe(url: String): Boolean =
+    private fun probe(url: String): Boolean = probeHead(url) || probeRangeGet(url)
+
+    private fun probeHead(url: String): Boolean =
         runCatching {
               val connection = URL(url).openConnection() as HttpURLConnection
               connection.requestMethod = "HEAD"
@@ -49,7 +51,27 @@ object ArtworkResolver {
               val code = connection.responseCode
               val type = connection.contentType.orEmpty()
               connection.disconnect()
-              val ok = code in 200..299 && type.startsWith("image/")
+              code in 200..299 && type.startsWith("image/")
+            }
+            .getOrDefault(false)
+
+    /**
+     * Some CDNs (IGDB's included) answer HEAD inconsistently from mobile networks, so a one-byte
+     * ranged GET is tried before a URL is written off.
+     */
+    private fun probeRangeGet(url: String): Boolean =
+        runCatching {
+              val connection = URL(url).openConnection() as HttpURLConnection
+              connection.requestMethod = "GET"
+              connection.setRequestProperty("Range", "bytes=0-0")
+              connection.setRequestProperty("User-Agent", REQUEST_USER_AGENT)
+              connection.connectTimeout = TIMEOUT_MS
+              connection.readTimeout = TIMEOUT_MS
+              connection.instanceFollowRedirects = true
+              val code = connection.responseCode
+              val type = connection.contentType.orEmpty()
+              connection.disconnect()
+              val ok = (code in 200..299 || code == 206) && type.startsWith("image/")
               if (!ok) Log.w(TAG, "artwork rejected ($code $type) $url")
               ok
             }

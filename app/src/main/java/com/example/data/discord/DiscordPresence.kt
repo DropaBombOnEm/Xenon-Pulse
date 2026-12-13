@@ -41,6 +41,15 @@ object DiscordPresence {
         if (settings.isConfigured) applySettings(settings)
     }
 
+    /**
+     * Re-applies the last known settings. Called when the app returns to the foreground: the SDK can
+     * only start once an Activity is attached, and a process that was killed in the background comes
+     * back with `started = false` even though the settings are still valid.
+     */
+    fun retryStart() {
+        if (settings.isConfigured) applySettings(settings)
+    }
+
     /** Called whenever settings change: starts, restarts or tears down the worker. */
     @Synchronized
     fun applySettings(next: DiscordSettings) {
