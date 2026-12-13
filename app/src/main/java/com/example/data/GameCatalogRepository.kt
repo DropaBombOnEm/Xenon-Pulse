@@ -128,7 +128,7 @@ class GameCatalogRepository(
 
   /**
    * OG rows carry a name and an id only. Developer, publisher, release date, genre and a synopsis
-   * come from Wikipedia, fetched once per title (not once per poll) and persisted with the row.
+   * come from IGDB, fetched once per title (not once per poll) and persisted with the row.
    */
   private suspend fun enrichOgFacts(
       entity: GameMetadataEntity,
@@ -146,11 +146,15 @@ class GameCatalogRepository(
             entity.releaseDate.isNullOrBlank() ||
             entity.genres.isBlank()
     if (!missing || !ogFactsAttempted.add(entity.titleId)) return entity
-    if (!igdb.isConfigured) {
-      Log.d("OgFacts", "IGDB not configured: set IGDB_CLIENT_ID / IGDB_CLIENT_SECRET in .env")
+    val credentials = preferencesStore.igdb()
+    if (!credentials.isConfigured) {
+      Log.d("OgFacts", "IGDB not configured: add Client ID + Secret in Settings")
       return entity
     }
-    val facts = withTimeoutOrNull(8_000) { igdb.fetchFacts(entity.title) }
+    val facts =
+        withTimeoutOrNull(8_000) {
+          igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret)
+        }
     Log.d(
         "OgFacts",
         "IGDB '${entity.title}' -> dev=${facts?.developer} pub=${facts?.publisher} " +

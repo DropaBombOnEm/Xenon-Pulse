@@ -1,6 +1,5 @@
 package com.example.network
 
-import com.example.BuildConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,25 +39,21 @@ data class GameFacts(
  * expires; an empty configuration simply disables the lookup.
  */
 class IgdbLookup(
-    private val clientId: String = BuildConfig.IGDB_CLIENT_ID,
-    private val clientSecret: String = BuildConfig.IGDB_CLIENT_SECRET,
     private val httpClient: OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build(),
 ) {
-  val isConfigured: Boolean
-    get() = clientId.isNotBlank() && clientSecret.isNotBlank()
-
   private var cachedToken: String? = null
+  private var cachedTokenClientId: String? = null
   private var tokenExpiresAtMs = 0L
 
-  suspend fun fetchFacts(title: String): GameFacts? =
+  suspend fun fetchFacts(title: String, clientId: String, clientSecret: String): GameFacts? =
       withContext(Dispatchers.IO) {
-        if (!isConfigured) return@withContext null
+        if (clientId.isBlank() || clientSecret.isBlank()) return@withContext null
         runCatching {
-              val token = bearerToken() ?: return@runCatching null
+              val token = bearerToken(clientId, clientSecret) ?: return@runCatching null
               val query =
                   "search \"$title\"; fields name,summary,first_release_date,genres.name,platforms," +
                       "involved_companies.developer,involved_companies.publisher," +
@@ -80,9 +75,9 @@ class IgdbLookup(
             .getOrNull()
       }
 
-  private fun bearerToken(): String? {
+  private fun bearerToken(clientId: String, clientSecret: String): String? {
     val now = System.currentTimeMillis()
-    cachedToken?.let { if (now < tokenExpiresAtMs) return it }
+    cachedToken?.let { if (clientId == cachedTokenClientId && now < tokenExpiresAtMs) return it }
     val url =
         "https://id.twitch.tv/oauth2/token?client_id=$clientId" +
             "&client_secret=$clientSecret&grant_type=client_credentials"
@@ -96,6 +91,7 @@ class IgdbLookup(
     val token = json.optString("access_token").takeIf { it.isNotBlank() } ?: return null
     val ttlSeconds = json.optLong("expires_in", 3_600L)
     cachedToken = token
+    cachedTokenClientId = clientId
     tokenExpiresAtMs = now + (ttlSeconds - 120).coerceAtLeast(60L) * 1000L
     return token
   }

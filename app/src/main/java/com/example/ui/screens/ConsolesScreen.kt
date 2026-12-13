@@ -52,9 +52,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppPreferences
 import com.example.data.local.ConsoleProfileEntity
-import com.example.data.local.DiscordSettings
-import com.example.data.discord.DiscordStatus
-import com.example.ui.components.DiscordSettingsCard
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
 import com.example.ui.components.ConsoleEditorDialog
@@ -84,9 +81,6 @@ fun ConsolesScreen(
     onSetPollingInterval: (Int) -> Unit,
     onSetAutoEnrich: (Boolean) -> Unit,
     onOpenSetupGuide: () -> Unit,
-    discordSettings: DiscordSettings,
-    discordStatus: DiscordStatus,
-    onUpdateDiscord: (DiscordSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   var editingConsole by remember { mutableStateOf<ConsoleProfileEntity?>(null) }
@@ -98,15 +92,6 @@ fun ConsolesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      item {
-        DiscordSettingsCard(
-            settings = discordSettings,
-            status = discordStatus,
-            onUpdate = onUpdateDiscord,
-        )
-      }
-
-
       item {
         Row(
             modifier = Modifier.fillMaxWidth(),

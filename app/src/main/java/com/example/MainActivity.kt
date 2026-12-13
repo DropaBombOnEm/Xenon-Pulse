@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +70,7 @@ import com.example.ui.components.SetupGuideBottomSheet
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.ConsolesScreen
 import com.example.ui.screens.MonitorScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.XenonPulseTheme
 import com.example.ui.viewmodel.CatalogViewModel
 import com.example.ui.viewmodel.ConsolesViewModel
@@ -76,6 +79,7 @@ import com.example.ui.viewmodel.MonitorViewModel
 const val ROUTE_MONITOR = "monitor"
 const val ROUTE_CATALOG = "catalog"
 const val ROUTE_CONSOLES = "consoles"
+const val ROUTE_SETTINGS = "settings"
 
 private data class NavTab(
     val route: String,
@@ -107,6 +111,13 @@ private val NAV_TABS =
             selectedIcon = Icons.Filled.Router,
             unselectedIcon = Icons.Outlined.Router,
             testTag = "nav_tab_consoles",
+        ),
+        NavTab(
+            route = ROUTE_SETTINGS,
+            labelRes = R.string.nav_settings,
+            selectedIcon = Icons.Filled.Settings,
+            unselectedIcon = Icons.Outlined.Settings,
+            testTag = "nav_tab_settings",
         ),
     )
 
@@ -355,8 +366,6 @@ fun XenonPulseRoot(container: AppContainer) {
             val preferences by consolesViewModel.preferences.collectAsStateWithLifecycle()
             val diagnosticResult by consolesViewModel.diagnosticResult.collectAsStateWithLifecycle()
             val isDiagnosing by consolesViewModel.isDiagnosing.collectAsStateWithLifecycle()
-            val discordSettings by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
-            val discordStatus by DiscordNative.status.collectAsStateWithLifecycle()
 
             ConsolesScreen(
                 consoles = consoles,
@@ -376,10 +385,21 @@ fun XenonPulseRoot(container: AppContainer) {
                 },
                 onSetPollingInterval = consolesViewModel::setPollingIntervalSeconds,
                 onSetAutoEnrich = consolesViewModel::setAutoEnrichOnline,
+                onOpenSetupGuide = { showSetupGuide = true },
+            )
+          }
+
+          composable(ROUTE_SETTINGS) {
+            val discordSettings by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
+            val discordStatus by DiscordNative.status.collectAsStateWithLifecycle()
+            val igdbSettings by consolesViewModel.igdbSettings.collectAsStateWithLifecycle()
+
+            SettingsScreen(
                 discordSettings = discordSettings,
                 discordStatus = discordStatus,
                 onUpdateDiscord = consolesViewModel::updateDiscord,
-                onOpenSetupGuide = { showSetupGuide = true },
+                igdbSettings = igdbSettings,
+                onUpdateIgdb = consolesViewModel::updateIgdb,
             )
           }
         }

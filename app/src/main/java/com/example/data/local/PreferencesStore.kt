@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by
@@ -46,6 +47,33 @@ class PreferencesStore(private val context: Context) {
     val DISCORD_BTN2_ENABLED = booleanPreferencesKey("discord_btn2_enabled")
     val DISCORD_BTN2_LABEL = stringPreferencesKey("discord_btn2_label")
     val DISCORD_BTN2_URL = stringPreferencesKey("discord_btn2_url")
+
+    val IGDB_CLIENT_ID = stringPreferencesKey("igdb_client_id")
+    val IGDB_CLIENT_SECRET = stringPreferencesKey("igdb_client_secret")
+  }
+
+  val igdbFlow: Flow<IgdbSettings> =
+      context.dataStore.data.map { prefs ->
+        IgdbSettings(
+            clientId = prefs[Keys.IGDB_CLIENT_ID] ?: "",
+            clientSecret = prefs[Keys.IGDB_CLIENT_SECRET] ?: "",
+        )
+      }
+
+  suspend fun setIgdb(settings: IgdbSettings) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.IGDB_CLIENT_ID] = settings.clientId.trim()
+      prefs[Keys.IGDB_CLIENT_SECRET] = settings.clientSecret.trim()
+    }
+  }
+
+  /** One-shot read for the enrichment path, which has no UI scope to collect a flow in. */
+  suspend fun igdb(): IgdbSettings {
+    val prefs = context.dataStore.data.first()
+    return IgdbSettings(
+        clientId = prefs[Keys.IGDB_CLIENT_ID] ?: "",
+        clientSecret = prefs[Keys.IGDB_CLIENT_SECRET] ?: "",
+    )
   }
 
   val preferencesFlow: Flow<AppPreferences> =
