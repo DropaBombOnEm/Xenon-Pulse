@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.network.parseTitleMetaName
 import com.example.network.parseXbeIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -54,5 +55,21 @@ class XbeIdentityParserTest {
   @Test
   fun `returns null when the certificate carries no title id`() {
     assertNull(parseXbeIdentity(xbe(titleId = 0, name = "Unknown")))
+  }
+
+  @Test
+  fun `reads the disc name from title meta`() {
+    val meta = "[xbox]\r\nTitleName=BloodRayne 2\r\n"
+
+    assertEquals("BloodRayne 2", parseTitleMetaName(meta))
+  }
+
+  @Test
+  fun `title meta tolerates the xbdm preamble, spacing and missing keys`() {
+    val reply = "203- binary response follows\r\n[xbox]\nTitleName = Jade Empire \n\r\n.\r\n"
+
+    assertEquals("Jade Empire", parseTitleMetaName(reply))
+    assertNull(parseTitleMetaName("[xbox]\nTitleId=4d4a000d\n"))
+    assertNull(parseTitleMetaName(null))
   }
 }

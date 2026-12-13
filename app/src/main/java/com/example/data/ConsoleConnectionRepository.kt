@@ -23,6 +23,11 @@ class ConsoleConnectionRepository(
     private val auroraClient: AuroraNovaClient,
     private val lanScanner: LanScanner,
 ) {
+  /** A BC disc is re-probed at most this often, so a new game or an exit is noticed within a minute. */
+  private companion object {
+    const val XEFU_PROBE_TTL_MS = 60_000L
+  }
+
   val savedConsoles: Flow<List<ConsoleProfileEntity>> = consoleDao.observeAll()
 
   suspend fun getConsoleById(id: Long): ConsoleProfileEntity? = consoleDao.getById(id)
@@ -85,26 +90,42 @@ class ConsoleConnectionRepository(
     return copy(titleId = inferred)
   }
 
-  private var xefuProbeCache: Pair<String, XefuDiscIdentity>? = null
+  private data class XefuProbe(val ip: String, val identity: XefuDiscIdentity, val atMs: Long)
+
+  private var xefuProbe: XefuProbe? = null
 
   /**
    * XeFu sessions report the 360 compat host (FFFE07D2) instead of the OG title. The mounted disc
    * still holds the real XBE, so swap the host id for the OG title id read from `GAME:\default.xbe`.
-   * Probed once per BC session; the cache is dropped as soon as a non-host title shows up.
+   *
+   * Idle polls are probed too: when the dash is opened over a running BC game, the console reports
+   * 00000000 while the compat VM still has the disc mounted. A hit is cached for [XEFU_PROBE_TTL_MS]
+   * so switching games is noticed without probing on every poll, and a miss clears the cache because
+   * it means the disc is gone.
    */
   private suspend fun withXefuIdentity(result: ConsolePollResult, ip: String): ConsolePollResult {
-    val normalized = XbdmClient.normalizeTitleId(result.titleId) ?: return result
-    if (!isHostTitleId(normalized)) {
-      if (xefuProbeCache?.first == ip) xefuProbeCache = null
+    val normalized = XbdmClient.normalizeTitleId(result.titleId)
+    val isHost = normalized != null && isHostTitleId(normalized)
+    val isIdle = normalized == null || isIdleTitleId(normalized)
+    if (!result.isXeFuActive && !isHost && !isIdle) {
+      xefuProbe = null
       return result
     }
-    val cached = xefuProbeCache
+
+    val now = System.currentTimeMillis()
+    val cached = xefuProbe?.takeIf { it.ip == ip && now - it.atMs < XEFU_PROBE_TTL_MS }
     val identity =
-        if (cached != null && cached.first == ip) cached.second
-        else readXefuDiscIdentity(ip)?.also { xefuProbeCache = ip to it }
-    if (identity == null) return result
+        cached?.identity
+            ?: readXefuDiscIdentity(ip)?.also { xefuProbe = XefuProbe(ip, it, now) }
+    if (identity == null) {
+      xefuProbe = null
+      return result
+    }
+
+    // A TitleMeta-only hit names the game but has no title id: keep whatever id we had.
+    val ogTitleId = identity.titleId?.takeIf { it.isNotBlank() }
     return result.copy(
-        titleId = identity.titleId,
+        titleId = ogTitleId ?: result.titleId,
         auroraReportedName = result.auroraReportedName ?: identity.title,
         isXeFuActive = true,
     )

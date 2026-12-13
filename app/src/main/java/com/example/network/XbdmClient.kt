@@ -186,7 +186,7 @@ class XbdmClient {
   }
 }
 
-data class XefuDiscIdentity(val titleId: String, val title: String?)
+data class XefuDiscIdentity(val titleId: String?, val title: String?)
 
 /**
  * Parses an XBE certificate out of a `GAME:\default.xbe` read.
@@ -251,34 +251,78 @@ private fun readTextReply(input: java.io.InputStream, maxBytes: Int = 8192): Str
  * Identifies the OG Xbox game mounted for a XeFu session by reading GAME:\default.xbe.
  *
  * XBDM only serves file reads when the drive is addressed with its colon (`GAME:\...`); absolute
- * \Device\... paths answer 414. Only ~1.5 KB is read, then the socket is closed.
+ * \Device\... paths answer 414. Only ~1.5 KB is read, then the socket is closed. If the
+ * certificate cannot be parsed, `TitleMeta.xbx` still names the game (without a title id).
  */
 suspend fun readXefuDiscIdentity(ip: String, port: Int = 730): XefuDiscIdentity? =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-      runCatching {
-            java.net.Socket().use { socket ->
-              socket.connect(java.net.InetSocketAddress(ip, port), 2500)
-              socket.soTimeout = 2500
-              val input = socket.getInputStream()
-              val out = socket.getOutputStream()
-              readTextReply(input) // greeting banner
-              out.write("dirlist name=\"GAME:\\\"\r\n".toByteArray(Charsets.US_ASCII))
-              out.flush()
-              if (!readTextReply(input).contains("default.xbe", ignoreCase = true)) return@use null
-              out.write("getfile name=\"GAME:\\default.xbe\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
-              out.flush()
-              val buffer = java.io.ByteArrayOutputStream()
-              val chunk = ByteArray(2048)
-              var identity: XefuDiscIdentity? = null
-              while (buffer.size() < 4096) {
-                val n = try { input.read(chunk) } catch (_: Exception) { break }
-                if (n <= 0) break
-                buffer.write(chunk, 0, n)
-                identity = parseXbeIdentity(buffer.toByteArray())
-                if (identity != null) break
-              }
-              identity
-            }
-          }
-          .getOrNull()
+      val fromXbe = readXbeCertificate(ip, port)
+      if (fromXbe != null && !fromXbe.title.isNullOrBlank()) return@withContext fromXbe
+      // Read on its own connection: the certificate read is abandoned mid-file, so the first socket
+      // still has megabytes of XBE queued behind it.
+      val metaName = readTitleMetaName(ip, port)
+      when {
+        fromXbe != null -> fromXbe.copy(title = metaName)
+        metaName != null -> XefuDiscIdentity(titleId = null, title = metaName)
+        else -> null
+      }
     }
+
+private fun readXbeCertificate(ip: String, port: Int): XefuDiscIdentity? =
+    runCatching {
+          java.net.Socket().use { socket ->
+            socket.connect(java.net.InetSocketAddress(ip, port), 2500)
+            socket.soTimeout = 2500
+            val input = socket.getInputStream()
+            val out = socket.getOutputStream()
+            readTextReply(input) // greeting banner
+            out.write("dirlist name=\"GAME:\\\"\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            if (!readTextReply(input).contains("default.xbe", ignoreCase = true)) return@use null
+            out.write("getfile name=\"GAME:\\default.xbe\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(2048)
+            var identity: XefuDiscIdentity? = null
+            while (buffer.size() < 4096) {
+              val n = try { input.read(chunk) } catch (_: Exception) { break }
+              if (n <= 0) break
+              buffer.write(chunk, 0, n)
+              identity = parseXbeIdentity(buffer.toByteArray())
+              if (identity != null) break
+            }
+            identity
+          }
+        }
+        .getOrNull()
+
+private fun readTitleMetaName(ip: String, port: Int): String? =
+    runCatching {
+          java.net.Socket().use { socket ->
+            socket.connect(java.net.InetSocketAddress(ip, port), 2500)
+            socket.soTimeout = 2500
+            val input = socket.getInputStream()
+            val out = socket.getOutputStream()
+            readTextReply(input) // greeting banner
+            out.write("getfile name=\"GAME:\\TitleMeta.xbx\" offset=0 length=512\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            parseTitleMetaName(readTextReply(input))
+          }
+        }
+        .getOrNull()
+
+/**
+ * OG discs carry a plain-text `TitleMeta.xbx` (`[xbox]` header followed by `TitleName=...`) that the
+ * Original Xbox dash used for the disc label. It survives the compat layer, so it names a game whose
+ * certificate is unreadable — it just cannot supply a title id.
+ */
+internal fun parseTitleMetaName(text: String?): String? {
+  if (text.isNullOrBlank()) return null
+  return text
+      .lineSequence()
+      .map { it.trim() }
+      .firstOrNull { line -> line.startsWith("TitleName", ignoreCase = true) && line.contains('=') }
+      ?.substringAfter('=')
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+}
