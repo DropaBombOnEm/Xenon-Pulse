@@ -44,10 +44,13 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
         .diskCache {
           DiskCache.Builder()
-              .directory(cacheDir.resolve("offline_boxart_cache"))
+              // Covers back the "Download … Offline" promise, so keep them somewhere the OS will
+              // not purge under storage pressure (cacheDir is fair game for that).
+              .directory(noBackupFilesDir.resolve("boxart_cache"))
               .maxSizeBytes(150L * 1024L * 1024L)
               .build()
         }
+        // GitHub raw and x360db send their own cache headers; Coil's copy is authoritative here.
         .respectCacheHeaders(false)
         .build()
   }
