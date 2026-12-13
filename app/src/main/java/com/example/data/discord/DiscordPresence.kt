@@ -32,6 +32,11 @@ object DiscordPresence {
 
     fun attach(activity: Activity) {
         DiscordNative.attach(activity)
+        Log.i(
+            TAG,
+            "attach: available=${DiscordNative.isAvailable} configured=${settings.isConfigured} " +
+                "appIdLen=${settings.applicationId.length}",
+        )
         // Settings may have arrived before the Activity existed; start once the SDK is loadable.
         if (settings.isConfigured) applySettings(settings)
     }
@@ -56,6 +61,7 @@ object DiscordPresence {
 
         // The JNI library only exists once an Activity has attached; report and wait otherwise.
         if (!DiscordNative.isAvailable) {
+            Log.i(TAG, "SDK not available yet; waiting for attach()")
             DiscordNative.report(DiscordStatus.Unavailable)
             return
         }

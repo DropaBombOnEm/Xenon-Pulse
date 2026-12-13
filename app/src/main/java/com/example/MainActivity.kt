@@ -52,6 +52,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -189,6 +190,12 @@ fun XenonPulseRoot(container: AppContainer) {
   // freezes cached processes and Doze suspends their networking, which is what looked like the app
   // "disconnecting"; the foreground service prevents both.
   val monitorContext = LocalContext.current
+  // Coming back to the app must re-sync once: artwork and metadata may have changed while it was in
+  // the background, and a stale Discord card would otherwise keep the old image until the next tick.
+  LifecycleResumeEffect(Unit) {
+    monitorViewModel.refreshNow()
+    onPauseOrDispose {}
+  }
   LaunchedEffect(
       monitorState.activeConsole?.id,
       monitorState.isLivePollingEnabled,

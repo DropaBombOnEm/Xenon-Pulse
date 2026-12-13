@@ -137,6 +137,7 @@ class MonitorViewModel(
   private fun startPollingLoop(console: ConsoleProfileEntity) {
     pollingJob?.cancel()
     currentPolledConsoleId = console.id
+    android.util.Log.d("Polling", "loop start ${console.ipAddress} interval=${currentPollInterval}s")
     pollingJob =
         viewModelScope.launch {
           connectionStatus.value = ConnectionStatus.Connecting
@@ -145,6 +146,7 @@ class MonitorViewModel(
             executeSinglePoll(console)
             delay(currentPollInterval * 1000L)
           }
+          android.util.Log.d("Polling", "loop exit")
         }
   }
 
