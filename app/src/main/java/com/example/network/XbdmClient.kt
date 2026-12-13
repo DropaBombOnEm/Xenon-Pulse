@@ -115,10 +115,18 @@ class XbdmClient {
                   null
                 }
             val resolvedTitleId = xexTitleId ?: primaryTitleId
+            val route =
+                when {
+                  normalizeTitleId(info.titleId) != null -> "XBDM xbeinfo titleid"
+                  primaryTitleId != "00000000" -> "XBDM path title id"
+                  xexTitleId != null -> "XBDM XEX certificate"
+                  else -> null
+                }
             ConsolePollResult(
                 activeProtocolLabel = "XBDM :$port",
                 titleId = resolvedTitleId,
                 executablePath = path,
+                identificationRoute = route,
                 isXeFuActive = info.isXeFu || resolvedTitleId == "FFFE07D1",
             )
           }

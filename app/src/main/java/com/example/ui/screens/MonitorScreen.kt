@@ -808,6 +808,19 @@ private fun RuntimeAndTelemetryCard(
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = MonoFontFamily,
             )
+            if (!poll.identificationRoute.isNullOrBlank()) {
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                  text = "IDENTIFIED VIA",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(
+                  text = poll.identificationRoute,
+                  style = MaterialTheme.typography.labelMedium,
+                  fontFamily = MonoFontFamily,
+              )
+            }
           }
         }
       }

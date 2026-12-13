@@ -49,6 +49,8 @@ data class ConsolePollResult(
     val discInfo: String? = null,
     val isXeFuActive: Boolean = false,
     val auroraReportedName: String? = null,
+    /** How the title id was recovered, shown in the UI so a wrong classification is diagnosable. */
+    val identificationRoute: String? = null,
     val telemetry: ConsoleTelemetry? = null,
     val polledAtEpochMs: Long = System.currentTimeMillis(),
 )

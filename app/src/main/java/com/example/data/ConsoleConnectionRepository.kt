@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.util.Log
 import com.example.data.local.ConsoleProfileDao
 import com.example.data.local.ConsoleProfileEntity
 import com.example.data.local.SystemTitleRegistry
@@ -76,6 +77,13 @@ class ConsoleConnectionRepository(
           xbdmClient.pollRunningGame(ip = profile.ipAddress, port = profile.xbdmPort)
       ProtocolMode.AUTO -> pollAuto(profile)
     }.map { it.withInferredTitleId() }.map { withXefuIdentity(it, profile.ipAddress) }
+        .onSuccess {
+          Log.d(
+              "PollIdentity",
+              "route=${it.identificationRoute ?: "none"} id=${it.titleId} " +
+                  "proto=${it.activeProtocolLabel} path=${it.executablePath ?: "-"}",
+          )
+        }
   }
 
   /**
@@ -127,6 +135,8 @@ class ConsoleConnectionRepository(
     return result.copy(
         titleId = ogTitleId ?: result.titleId,
         auroraReportedName = result.auroraReportedName ?: identity.title,
+        identificationRoute =
+            if (ogTitleId != null) "XeFu XBE certificate" else "XeFu TitleMeta (name only)",
         isXeFuActive = true,
     )
   }
@@ -150,14 +160,17 @@ class ConsoleConnectionRepository(
 
         when {
           auroraRes != null && xbdmRes != null -> {
-            val combinedTitleId =
-                if (auroraRes.titleId != "00000000") auroraRes.titleId else xbdmRes.titleId
+            val auroraHasTitle = auroraRes.titleId != "00000000"
+            val combinedTitleId = if (auroraHasTitle) auroraRes.titleId else xbdmRes.titleId
             Result.success(
                 auroraRes.copy(
                     activeProtocolLabel = "Dual (Aurora + XBDM)",
                     titleId = combinedTitleId,
                     executablePath = auroraRes.executablePath ?: xbdmRes.executablePath,
                     isXeFuActive = auroraRes.isXeFuActive || xbdmRes.isXeFuActive,
+                    identificationRoute =
+                        if (auroraHasTitle) auroraRes.identificationRoute
+                        else xbdmRes.identificationRoute,
                 )
             )
           }

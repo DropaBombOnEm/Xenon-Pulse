@@ -139,6 +139,8 @@ class AuroraNovaClient(
               discInfo = discInfo,
               isXeFuActive = isXeFu,
               auroraReportedName = reportedName,
+              identificationRoute =
+                  if (isXeFu) "Aurora /title (XeFu host id)" else "Aurora /title",
               telemetry = telemetry,
           )
         }
