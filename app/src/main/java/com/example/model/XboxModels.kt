@@ -1,0 +1,75 @@
+package com.example.model
+
+enum class ProtocolMode(val label: String) {
+  AUTO("Auto (Aurora + XBDM)"),
+  AURORA_HTTP("Aurora HTTP (Port 9999)"),
+  XBDM_TCP("XBDM Plugin (Port 730)"),
+}
+
+enum class GamePlatform(val badgeLabel: String) {
+  XBOX_360("Xbox 360"),
+  XBLA("XBLA"),
+  OG_XBOX("OG Xbox (Backwards Compat)"),
+  HOMEBREW("Homebrew / Tool"),
+  DASHBOARD("Dashboard"),
+  UNKNOWN("Unknown Title"),
+}
+
+data class ConsoleTelemetry(
+    val cpuTempC: Double? = null,
+    val gpuTempC: Double? = null,
+    val caseTempC: Double? = null,
+    val memoryTempC: Double? = null,
+    val ramFreeMb: Int? = null,
+    val ramTotalMb: Int? = null,
+    val gamertag: String? = null,
+    val gamerscore: Int? = null,
+    val kernelVersion: String? = null,
+    val motherboard: String? = null,
+)
+
+data class ConsolePollResult(
+    val activeProtocolLabel: String,
+    val titleId: String,
+    val mediaId: String? = null,
+    val executablePath: String? = null,
+    val titleUpdateVersion: String? = null,
+    val discInfo: String? = null,
+    val isXeFuActive: Boolean = false,
+    val auroraReportedName: String? = null,
+    val telemetry: ConsoleTelemetry? = null,
+    val polledAtEpochMs: Long = System.currentTimeMillis(),
+)
+
+data class DiscoveredConsole(
+    val ipAddress: String,
+    val hasXbdm: Boolean,
+    val hasAuroraHttp: Boolean,
+    val xbdmPort: Int = 730,
+    val auroraPort: Int = 9999,
+)
+
+data class DiagnosticResult(
+    val xbdmReachable: Boolean,
+    val xbdmDetail: String,
+    val auroraReachable: Boolean,
+    val auroraDetail: String,
+)
+
+sealed interface ConnectionStatus {
+  data object Disconnected : ConnectionStatus
+
+  data object Connecting : ConnectionStatus
+
+  data class Connected(val protocolLabel: String) : ConnectionStatus
+
+  data class Error(val message: String, val troubleshootingHint: String) : ConnectionStatus
+}
+
+data class CatalogSyncProgress(
+    val isSyncing: Boolean = false,
+    val stageLabel: String = "",
+    val progressFraction: Float = 0f,
+    val syncedCount: Int = 0,
+    val errorMessage: String? = null,
+)

@@ -1,0 +1,596 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.SettingsEthernet
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.WifiFind
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.data.local.ConsoleProfileEntity
+import com.example.model.ConnectionStatus
+import com.example.model.DiscoveredConsole
+import com.example.model.GamePlatform
+import com.example.model.ProtocolMode
+import com.example.network.ScanProgress
+import com.example.ui.theme.MonoFontFamily
+
+@Composable
+fun PlatformBadge(
+    platform: GamePlatform,
+    isXeFuActive: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+  val effectivePlatform =
+      if (isXeFuActive && platform != GamePlatform.DASHBOARD) GamePlatform.OG_XBOX else platform
+
+  val (containerColor, contentColor) =
+      when (effectivePlatform) {
+        GamePlatform.XBOX_360 ->
+            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        GamePlatform.OG_XBOX ->
+            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
+        GamePlatform.XBLA ->
+            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.tertiary
+        GamePlatform.HOMEBREW,
+        GamePlatform.DASHBOARD,
+        GamePlatform.UNKNOWN ->
+            MaterialTheme.colorScheme.surfaceContainerHighest to
+                MaterialTheme.colorScheme.onSurfaceVariant
+      }
+
+  Surface(
+      color = containerColor,
+      contentColor = contentColor,
+      shape = RoundedCornerShape(8.dp),
+      border = BorderStroke(1.dp, contentColor.copy(alpha = 0.35f)),
+      modifier = modifier,
+  ) {
+    Text(
+        text = effectivePlatform.badgeLabel,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+  }
+}
+
+@Composable
+fun CapabilityChip(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean = false,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
+  val bgColor =
+      if (highlighted) accentColor.copy(alpha = 0.14f)
+      else MaterialTheme.colorScheme.surfaceContainerHigh
+  val fgColor = if (highlighted) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+  Surface(
+      color = bgColor,
+      contentColor = fgColor,
+      shape = RoundedCornerShape(10.dp),
+      border =
+          BorderStroke(
+              1.dp,
+              if (highlighted) accentColor.copy(alpha = 0.4f)
+              else MaterialTheme.colorScheme.outlineVariant,
+          ),
+      modifier = modifier,
+  ) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+      Icon(
+          imageVector = icon,
+          contentDescription = null,
+          modifier = Modifier.size(15.dp),
+      )
+      Text(
+          text = label,
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+      )
+    }
+  }
+}
+
+@Composable
+fun ConnectionPulseDot(status: ConnectionStatus, modifier: Modifier = Modifier) {
+  val targetColor =
+      when (status) {
+        is ConnectionStatus.Connected -> MaterialTheme.colorScheme.primary
+        is ConnectionStatus.Connecting -> MaterialTheme.colorScheme.tertiary
+        is ConnectionStatus.Error -> MaterialTheme.colorScheme.error
+        is ConnectionStatus.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
+      }
+  val color by animateColorAsState(targetValue = targetColor, label = "statusColor")
+
+  val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+  val pulseAlpha by
+      infiniteTransition.animateFloat(
+          initialValue = 1f,
+          targetValue = 0.35f,
+          animationSpec =
+              infiniteRepeatable(
+                  animation = tween(durationMillis = 1000),
+                  repeatMode = RepeatMode.Reverse,
+              ),
+          label = "pulseAlpha",
+      )
+
+  val alpha =
+      if (status is ConnectionStatus.Connected || status is ConnectionStatus.Connecting) {
+        pulseAlpha
+      } else {
+        1f
+      }
+
+  Box(
+      modifier =
+          modifier
+              .size(10.dp)
+              .alpha(alpha)
+              .clip(CircleShape)
+              .background(color)
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SetupGuideBottomSheet(onDismiss: () -> Unit) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(
+      onDismissRequest = onDismiss,
+      sheetState = sheetState,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+  ) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+            text = "Setup & Console Requirements",
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        IconButton(onClick = onDismiss, modifier = Modifier.testTag("close_setup_guide_button")) {
+          Icon(imageVector = Icons.Outlined.Close, contentDescription = "Close setup guide")
+        }
+      }
+
+      Text(
+          text =
+              "Xenon Pulse communicates directly with your modded Xbox 360 over your local network. Ensure these requirements are configured:",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      SetupStepCard(
+          icon = Icons.Outlined.Memory,
+          title = "1. Modded Xbox 360 Hardware",
+          body =
+              "Requires an RGH, JTAG, or BadUpdate/softmodded Xbox 360 capable of loading homebrew dashboards or DashLaunch plugins. Stock unmodded consoles do not expose LAN game APIs.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Router,
+          title = "2. Same Wi-Fi / LAN Subnet",
+          body =
+              "Connect both your Xbox 360 and Android device to the same router or local switch (e.g., 192.168.1.x). Disable router AP/Client Isolation and pause any Android VPN that blocks local LAN routing.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.SettingsEthernet,
+          title = "3. XBDM Plugin (TCP Port 730)",
+          body =
+              "Enable xbdm.xex in DashLaunch (launch.ini -> plugin1 = Hdd:\\Plugins\\xbdm.xex). Default port is 730. Close Xbox 360 Neighborhood on PC if it holds an exclusive debug connection.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Lan,
+          title = "4. Aurora Dashboard Nova API (Port 9999)",
+          body =
+              "In Aurora, open Start -> Modules -> Nova and enable the HTTP Web Server on port 9999. Default credentials are xboxhttp / xboxhttp (customizable per console profile).",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Info,
+          title = "5. OG Xbox Backwards Compatibility",
+          body =
+              "Original Xbox titles require the HDDX Compatibility partition and XeFu emulator files. Xenon Pulse detects XeFu (.xbe / xefu*.xex) and OG Title IDs automatically.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Storage,
+          title = "6. Offline LAN Catalog Preparation",
+          body =
+              "While online, open the Catalog tab and tap Download Full Database. Once saved locally, game names, OG Xbox badges, capabilities, and cached artwork work on completely air-gapped LANs.",
+      )
+
+      Button(
+          onClick = onDismiss,
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("setup_guide_done_button"),
+      ) {
+        Text("Got It")
+      }
+    }
+  }
+}
+
+@Composable
+private fun SetupStepCard(icon: ImageVector, title: String, body: String) {
+  Card(
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  ) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+      Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(top = 2.dp).size(22.dp),
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun LanScanDialog(
+    scanProgress: ScanProgress?,
+    onStartScan: () -> Unit,
+    onSelectConsole: (DiscoveredConsole) -> Unit,
+    onDismiss: () -> Unit,
+) {
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+      icon = {
+        Icon(
+            imageVector = Icons.Outlined.WifiFind,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+      },
+      title = { Text("LAN Console Scanner", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          if (scanProgress == null) {
+            Text(
+                text =
+                    "Probes your active Wi-Fi /24 subnet for modded Xbox 360 consoles listening on XBDM (:730) or Aurora Nova (:9999).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else if (scanProgress.subnetPrefix == null) {
+            Text(
+                text =
+                    "No local Wi-Fi IPv4 subnet detected. Connect to your LAN Wi-Fi or enter the console IP manually.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+          } else {
+            val fraction =
+                if (scanProgress.totalHosts > 0) {
+                  scanProgress.scannedHosts.toFloat() / scanProgress.totalHosts
+                } else 0f
+            Text(
+                text =
+                    if (scanProgress.isFinished) {
+                      "Scanned ${scanProgress.subnetPrefix}.1–254 • Found ${scanProgress.discovered.size} console(s)"
+                    } else {
+                      "Scanning ${scanProgress.subnetPrefix}.* (${scanProgress.scannedHosts}/${scanProgress.totalHosts})…"
+                    },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+            )
+
+            if (scanProgress.discovered.isEmpty() && scanProgress.isFinished) {
+              Text(
+                  text =
+                      "No consoles responded. Check that xbdm.xex or Aurora Nova is running and client isolation is disabled.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            } else {
+              Column(
+                  modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                scanProgress.discovered.forEach { console ->
+                  Surface(
+                      shape = RoundedCornerShape(12.dp),
+                      color = MaterialTheme.colorScheme.surfaceContainer,
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.4f)),
+                      modifier =
+                          Modifier.fillMaxWidth()
+                              .clickable { onSelectConsole(console) }
+                              .testTag("discovered_console_${console.ipAddress}"),
+                  ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = console.ipAddress,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontFamily = MonoFontFamily,
+                        )
+                        val protocols = buildList {
+                          if (console.hasAuroraHttp) add("Aurora :${console.auroraPort}")
+                          if (console.hasXbdm) add("XBDM :${console.xbdmPort}")
+                        }
+                        Text(
+                            text = protocols.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                      }
+                      Icon(
+                          imageVector = Icons.Outlined.CheckCircle,
+                          contentDescription = "Connect to console",
+                          tint = MaterialTheme.colorScheme.primary,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+            onClick = onStartScan,
+            enabled = scanProgress == null || scanProgress.isFinished,
+            modifier = Modifier.testTag("lan_scan_start_button"),
+        ) {
+          Text(if (scanProgress == null) "Start Scan" else "Rescan")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = onDismiss, modifier = Modifier.testTag("lan_scan_dismiss_button")) {
+          Text("Close")
+        }
+      },
+  )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConsoleEditorDialog(
+    initial: ConsoleProfileEntity? = null,
+    onSave: (
+        name: String,
+        ip: String,
+        xbdmPort: Int,
+        auroraPort: Int,
+        auroraUser: String,
+        auroraPass: String,
+        mode: ProtocolMode,
+    ) -> Unit,
+    onDismiss: () -> Unit,
+) {
+  var name by remember { mutableStateOf(initial?.name ?: "Living Room RGH") }
+  var ip by remember { mutableStateOf(initial?.ipAddress ?: "") }
+  var xbdmPortText by remember { mutableStateOf((initial?.xbdmPort ?: 730).toString()) }
+  var auroraPortText by remember { mutableStateOf((initial?.auroraPort ?: 9999).toString()) }
+  var auroraUser by remember { mutableStateOf(initial?.auroraUsername ?: "xboxhttp") }
+  var auroraPass by remember { mutableStateOf(initial?.auroraPassword ?: "xboxhttp") }
+  var mode by remember { mutableStateOf(initial?.resolvedProtocolMode() ?: ProtocolMode.AUTO) }
+  var ipError by remember { mutableStateOf<String?>(null) }
+
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+      title = {
+        Text(
+            text = if (initial == null) "Add Modded Xbox 360" else "Edit Console",
+            style = MaterialTheme.typography.titleLarge,
+        )
+      },
+      text = {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedTextField(
+              value = name,
+              onValueChange = { name = it },
+              label = { Text("Console Name") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("console_name_input"),
+          )
+          OutlinedTextField(
+              value = ip,
+              onValueChange = {
+                ip = it
+                ipError = null
+              },
+              label = { Text("LAN IP Address (e.g. 192.168.1.50)") },
+              isError = ipError != null,
+              supportingText = ipError?.let { err -> { Text(err) } },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+              modifier = Modifier.fillMaxWidth().testTag("console_ip_input"),
+          )
+
+          Text(
+              text = "Protocol Mode",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            ProtocolMode.entries.forEach { option ->
+              FilterChip(
+                  selected = mode == option,
+                  onClick = { mode = option },
+                  label = { Text(option.label, style = MaterialTheme.typography.bodySmall) },
+                  modifier = Modifier.testTag("protocol_chip_${option.name}"),
+              )
+            }
+          }
+
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = xbdmPortText,
+                onValueChange = { xbdmPortText = it.filter(Char::isDigit) },
+                label = { Text("XBDM Port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f).testTag("xbdm_port_input"),
+            )
+            OutlinedTextField(
+                value = auroraPortText,
+                onValueChange = { auroraPortText = it.filter(Char::isDigit) },
+                label = { Text("Aurora Port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f).testTag("aurora_port_input"),
+            )
+          }
+
+          if (mode != ProtocolMode.XBDM_TCP) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                  value = auroraUser,
+                  onValueChange = { auroraUser = it },
+                  label = { Text("Nova User") },
+                  singleLine = true,
+                  modifier = Modifier.weight(1f).testTag("aurora_user_input"),
+              )
+              OutlinedTextField(
+                  value = auroraPass,
+                  onValueChange = { auroraPass = it },
+                  label = { Text("Nova Pass") },
+                  singleLine = true,
+                  visualTransformation = PasswordVisualTransformation(),
+                  modifier = Modifier.weight(1f).testTag("aurora_pass_input"),
+              )
+            }
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+            onClick = {
+              val cleanIp = ip.trim()
+              if (cleanIp.isEmpty()) {
+                ipError = "Enter your console's LAN IP address"
+                return@Button
+              }
+              onSave(
+                  name,
+                  cleanIp,
+                  xbdmPortText.toIntOrNull() ?: 730,
+                  auroraPortText.toIntOrNull() ?: 9999,
+                  auroraUser,
+                  auroraPass,
+                  mode,
+              )
+            },
+            modifier = Modifier.testTag("save_console_button"),
+        ) {
+          Text("Save & Connect")
+        }
+      },
+      dismissButton = {
+        OutlinedButton(onClick = onDismiss, modifier = Modifier.testTag("cancel_console_button")) {
+          Text("Cancel")
+        }
+      },
+  )
+}

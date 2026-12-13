@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Xenon Pulse</string>
+    <string name="nav_monitor">Now Playing</string>
+    <string name="nav_catalog">Catalog</string>
+    <string name="nav_consoles">Consoles</string>
+    <string name="cd_console_hero">Modded Xbox 360 LAN Monitor illustration</string>
+    <string name="cd_game_cover">Game cover artwork</string>
+    <string name="cd_refresh_now">Refresh console status</string>
+    <string name="cd_setup_guide">Open console setup guide</string>
+</resources>
