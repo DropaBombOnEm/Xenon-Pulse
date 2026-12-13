@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,6 +61,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.discord.DiscordNative
 import com.example.data.discord.DiscordPresence
 import com.example.model.ProtocolMode
+import com.example.service.MonitorService
 import com.example.ui.components.ConsoleEditorDialog
 import com.example.ui.components.LanScanDialog
 import com.example.ui.components.SetupGuideBottomSheet
@@ -103,12 +111,22 @@ private val NAV_TABS =
     )
 
 class MainActivity : ComponentActivity() {
+
+  private val notificationPermission =
+      registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge(
         statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
     )
+    // The monitoring service is a foreground service, so its notification needs permission on 13+.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED) {
+      notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     val container = (application as XenonPulseApp).container
     // The Discord Social SDK takes its engine context from an Activity.
     DiscordPresence.attach(this)
@@ -155,6 +173,26 @@ fun XenonPulseRoot(container: AppContainer) {
 
   val monitorState by monitorViewModel.uiState.collectAsStateWithLifecycle()
   val scanProgress by consolesViewModel.scanProgress.collectAsStateWithLifecycle()
+
+  // Keep polling (and therefore Discord presence) alive when the app is not on screen. Android
+  // freezes cached processes and Doze suspends their networking, which is what looked like the app
+  // "disconnecting"; the foreground service prevents both.
+  val monitorContext = LocalContext.current
+  LaunchedEffect(
+      monitorState.activeConsole?.id,
+      monitorState.isLivePollingEnabled,
+      monitorState.resolvedGame?.title,
+  ) {
+    val console = monitorState.activeConsole
+    if (console != null && monitorState.isLivePollingEnabled) {
+      MonitorService.start(
+          monitorContext,
+          monitorState.resolvedGame?.title ?: "Watching ${console.name}",
+      )
+    } else {
+      MonitorService.stop(monitorContext)
+    }
+  }
 
   var showSetupGuide by remember { mutableStateOf(false) }
   var showLanScanDialog by remember { mutableStateOf(false) }
