@@ -273,12 +273,9 @@ class OnlineCatalogService(
         titleId = tid,
         title = name,
         platform = platform.name,
-        shortDescription =
-            if (isOg) {
-              "Original Xbox title playable on modded Xbox 360 via XeFu backwards compatibility."
-            } else {
-              null
-            },
+        // No placeholder synopsis: the XeFu chip already explains backwards compatibility, and a
+        // fake description would block the real summary from IGDB.
+        shortDescription = null,
         supportsSystemLink = linkEnabled,
         titleUpdatesCount = updatesCount,
         isBackwardsCompatOg = isOg,

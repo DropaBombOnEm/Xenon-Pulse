@@ -1,8 +1,10 @@
 package com.example
 
+import com.example.data.isPlaceholderSummary
 import com.example.network.formatIgdbDate
 import com.example.network.igdbMatchScore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +18,18 @@ class IgdbFactsTest {
     // 17 September 2013 00:00:00 UTC
     assertEquals("Sep 17, 2013", formatIgdbDate(1379376000L))
     assertNull(formatIgdbDate(0L))
+  }
+
+  @Test
+  fun `the old fake synopsis counts as missing`() {
+    assertTrue(
+        isPlaceholderSummary(
+            "Original Xbox title playable on modded Xbox 360 via XeFu backwards compatibility."
+        )
+    )
+    assertTrue(isPlaceholderSummary(null))
+    assertTrue(isPlaceholderSummary("   "))
+    assertFalse(isPlaceholderSummary("187 Ride or Die is a video game for the PlayStation 2 and Xbox."))
   }
 
   @Test

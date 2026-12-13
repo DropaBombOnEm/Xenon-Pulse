@@ -730,6 +730,7 @@ private fun GameCapabilitiesAndMetadataCard(
 
       val desc = game?.fullDescription ?: game?.shortDescription
       if (!desc.isNullOrBlank()) {
+        Text("Summary", style = MaterialTheme.typography.labelSmall)
         Text(
             text = desc,
             style = MaterialTheme.typography.bodyMedium,

@@ -38,6 +38,16 @@ private val HOST_TITLE_IDS = setOf("FFFE07D1", "FFFE07D2")
 internal fun isHostTitleId(rawTitleId: String?): Boolean =
     XbdmClient.normalizeTitleId(rawTitleId) in HOST_TITLE_IDS
 
+/**
+ * Older catalogue rows stored a fake synopsis for OG titles. It must be treated as "missing" so the
+ * real IGDB summary can replace it, and so those rows get one refresh.
+ */
+internal fun isPlaceholderSummary(text: String?): Boolean {
+  val value = text?.trim().orEmpty()
+  if (value.isEmpty()) return true
+  return value.contains("playable on modded Xbox 360 via XeFu", ignoreCase = true)
+}
+
 class GameCatalogRepository(
     private val context: Context,
     private val gameDao: GameCatalogDao,
@@ -148,7 +158,9 @@ class GameCatalogRepository(
             entity.releaseDate.isNullOrBlank() ||
             entity.genres.isBlank() ||
             // Rows enriched by an older build lack the extras; give them one refresh.
-            entity.themes.isBlank()
+            entity.themes.isBlank() ||
+            // The old fake synopsis must be replaced by the real summary.
+            isPlaceholderSummary(entity.shortDescription)
     if (!missing) return entity
     val titleId = entity.titleId
     val now = System.currentTimeMillis()
@@ -185,13 +197,14 @@ class GameCatalogRepository(
         "IGDB '${entity.title}' -> dev=${facts.developer} pub=${facts.publisher} " +
             "date=${facts.releaseDate} genre=${facts.genres}",
     )
+    val currentSummary = entity.shortDescription?.takeUnless { isPlaceholderSummary(it) }
     val enriched =
         entity.copy(
             developer = entity.developer ?: facts.developer,
             publisher = entity.publisher ?: facts.publisher,
             releaseDate = entity.releaseDate ?: facts.releaseDate,
             genres = entity.genres.ifBlank { facts.genres.orEmpty() },
-            shortDescription = entity.shortDescription ?: facts.synopsis,
+            shortDescription = currentSummary ?: facts.synopsis,
             themes = entity.themes.ifBlank { facts.themes.orEmpty() },
             gameModes = entity.gameModes.ifBlank { facts.gameModes.orEmpty() },
             playerPerspectives =
