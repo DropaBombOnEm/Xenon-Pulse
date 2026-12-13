@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -15,6 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
@@ -34,7 +36,18 @@ class MonitorService : Service() {
   override fun onCreate() {
     super.onCreate()
     createChannel()
-    startForeground(NOTIFICATION_ID, notification(getString(R.string.app_name)))
+    val type =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+          0
+        }
+    ServiceCompat.startForeground(
+        this,
+        NOTIFICATION_ID,
+        notification(getString(R.string.app_name)),
+        type,
+    )
     wifiLock =
         runCatching {
               val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
