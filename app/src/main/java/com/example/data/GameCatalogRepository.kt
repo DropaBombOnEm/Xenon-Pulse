@@ -111,11 +111,12 @@ class GameCatalogRepository(
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
       return ensureArtwork(
-          existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
+          existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true),
+          poll.auroraReportedName,
       )
     }
 
-    return existing?.let { ensureArtwork(it) }
+    return existing?.let { ensureArtwork(it, poll.auroraReportedName) }
   }
 
   /**
@@ -123,7 +124,10 @@ class GameCatalogRepository(
    * matches them. The first URL that really serves an image is persisted with the row, which keeps
    * the card and the catalogue from probing the network again on every poll.
    */
-  private suspend fun ensureArtwork(entity: GameMetadataEntity): GameMetadataEntity {
+  private suspend fun ensureArtwork(
+      entity: GameMetadataEntity,
+      alternateTitle: String? = null,
+  ): GameMetadataEntity {
     if (entity.platform == GamePlatform.DASHBOARD.name) return entity
     if (entity.boxartUrl.orEmpty().startsWith("https://")) return entity
     val candidates =
@@ -132,6 +136,7 @@ class GameCatalogRepository(
             titleId = entity.titleId,
             title = entity.title,
             platform = entity.resolvedPlatform(),
+            alternateTitle = alternateTitle,
         )
     if (candidates.isEmpty()) return entity
     val resolved = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) } ?: return entity
