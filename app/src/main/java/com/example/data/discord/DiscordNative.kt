@@ -43,9 +43,12 @@ object DiscordNative {
     /** The SDK takes its engine context from an Activity, and the library loads on first use. */
     @Synchronized
     fun attach(activity: Activity) {
+        // The engine activity must be refreshed for every new Activity (rotation, recreated task);
+        // the library itself is only loaded once.
+        runCatching { DiscordSocialSdkInit.setEngineActivity(activity) }
+            .onFailure { Log.w(TAG, "Could not set the SDK engine activity", it) }
         if (loaded) return
         runCatching {
-            DiscordSocialSdkInit.setEngineActivity(activity)
             System.loadLibrary(LIBRARY)
             loaded = true
         }.onFailure {
@@ -64,7 +67,10 @@ object DiscordNative {
     @JvmStatic
     fun onStatus(ok: Boolean, message: String?) {
         if (ok) {
-            mutableStatus.value = DiscordStatus.Sharing
+            // A clear is a success too, but nothing is being shared afterwards.
+            mutableStatus.value =
+                if (message.equals("cleared", ignoreCase = true)) DiscordStatus.Ready
+                else DiscordStatus.Sharing
             return
         }
         val raw = message.orEmpty()

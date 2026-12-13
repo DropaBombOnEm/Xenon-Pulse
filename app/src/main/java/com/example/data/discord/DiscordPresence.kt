@@ -35,11 +35,6 @@ object DiscordPresence {
     fun attach(activity: Activity) {
         DiscordNative.attach(activity)
         Log.i(
-            "DiscordPresence",
-            "attach: available=${DiscordNative.isAvailable} configured=${settings.isConfigured} " +
-                "appIdLen=${settings.applicationId.length}",
-        )
-        Log.i(
             TAG,
             "attach: available=${DiscordNative.isAvailable} configured=${settings.isConfigured} " +
                 "appIdLen=${settings.applicationId.length}",
@@ -71,6 +66,7 @@ object DiscordPresence {
             runningAppId = 0L
             pendingKey = null
             sentKey = null
+            sentAtMs = 0L
             DiscordNative.report(DiscordStatus.Off)
             return
         }
@@ -95,6 +91,7 @@ object DiscordPresence {
             runningTarget = target
             pendingKey = null
             sentKey = null
+            sentAtMs = 0L
             sessionStartMs = System.currentTimeMillis()
             DiscordNative.report(DiscordStatus.Ready)
         }
@@ -193,6 +190,7 @@ object DiscordPresence {
     @Synchronized
     fun onIdle() {
         pendingKey = null
+        sentAtMs = 0L
         if (sentKey == null) return
         sentKey = null
         Log.i(TAG, "clear (console idle)")
@@ -203,11 +201,13 @@ object DiscordPresence {
     fun shutdown() {
         pendingKey = null
         sentKey = null
+        sentAtMs = 0L
         if (started) {
             runCatching { DiscordNative.nativeClear() }
             runCatching { DiscordNative.nativeStop() }
         }
         started = false
         runningAppId = 0L
+        runningTarget = ""
     }
 }
