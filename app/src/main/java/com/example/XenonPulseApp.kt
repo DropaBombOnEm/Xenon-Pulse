@@ -28,7 +28,9 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
 
   override fun onCreate() {
     super.onCreate()
-    val imageLoader = newImageLoader()
+    // Share Coil's singleton instead of building a second loader: two ImageLoaders pointing at one
+    // disk cache directory fight over its journal and images fail to load at random.
+    val imageLoader = coil.Coil.imageLoader(this)
     container = AppContainer(this, imageLoader)
     appScope.launch { container.gameCatalogRepository.ensureSystemTitlesSeeded() }
     appScope.launch {
