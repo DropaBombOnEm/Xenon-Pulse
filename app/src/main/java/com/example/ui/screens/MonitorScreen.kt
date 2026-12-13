@@ -404,17 +404,20 @@ private fun ActiveConsoleHeaderCard(
               }
             }
           }
+          // Show the configured mode first: the transport can fall back (Auto → XBDM) without the
+          // user's selection changing, which used to look like the app re-wiring itself.
+          val modeLabel = activeConsole.resolvedProtocolMode().label
           val statusSubtitle =
               when (connectionStatus) {
                 is ConnectionStatus.Connected ->
-                    "${activeConsole.ipAddress} • ${connectionStatus.protocolLabel}"
+                    "${activeConsole.ipAddress} • $modeLabel · ${connectionStatus.protocolLabel}"
                 is ConnectionStatus.Connecting ->
-                    "${activeConsole.ipAddress} • Connecting…"
+                    "${activeConsole.ipAddress} • $modeLabel · Connecting…"
                 is ConnectionStatus.Reconnecting ->
-                    "${activeConsole.ipAddress} • Reconnecting…"
+                    "${activeConsole.ipAddress} • $modeLabel · Reconnecting…"
                 is ConnectionStatus.Error ->
-                    "${activeConsole.ipAddress} • Offline / Unreachable"
-                is ConnectionStatus.Disconnected -> activeConsole.ipAddress
+                    "${activeConsole.ipAddress} • $modeLabel · Offline / Unreachable"
+                is ConnectionStatus.Disconnected -> "${activeConsole.ipAddress} • $modeLabel"
               }
           Text(
               text = statusSubtitle,

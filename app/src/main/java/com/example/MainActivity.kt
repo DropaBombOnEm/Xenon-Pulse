@@ -358,19 +358,26 @@ fun XenonPulseRoot(container: AppContainer) {
         scanProgress = scanProgress,
         onStartScan = { consolesViewModel.startLanScan() },
         onSelectConsole = { discovered ->
-          val mode =
-              when {
-                discovered.hasAuroraHttp && discovered.hasXbdm -> ProtocolMode.AUTO
-                discovered.hasAuroraHttp -> ProtocolMode.AURORA_HTTP
-                else -> ProtocolMode.XBDM_TCP
+          // Re-adding a console from a scan must not overwrite the protocol the user chose for it.
+          val existing =
+              consolesViewModel.consoles.value.firstOrNull {
+                it.ipAddress == discovered.ipAddress
               }
+          val mode =
+              existing?.resolvedProtocolMode()
+                  ?: when {
+                    discovered.hasAuroraHttp && discovered.hasXbdm -> ProtocolMode.AUTO
+                    discovered.hasAuroraHttp -> ProtocolMode.AURORA_HTTP
+                    else -> ProtocolMode.XBDM_TCP
+                  }
           consolesViewModel.saveConsole(
-              name = "Xbox 360 (${discovered.ipAddress})",
+              id = existing?.id ?: 0,
+              name = existing?.name ?: "Xbox 360 (${discovered.ipAddress})",
               ip = discovered.ipAddress,
               xbdmPort = discovered.xbdmPort,
               auroraPort = discovered.auroraPort,
-              auroraUser = "xboxhttp",
-              auroraPassword = "xboxhttp",
+              auroraUser = existing?.auroraUsername ?: "xboxhttp",
+              auroraPassword = existing?.auroraPassword ?: "xboxhttp",
               protocolMode = mode,
               setActive = true,
           )

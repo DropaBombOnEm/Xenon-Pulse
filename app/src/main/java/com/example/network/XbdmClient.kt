@@ -20,6 +20,9 @@ data class XbdmRunningInfo(
 
 class XbdmClient {
 
+  /** Path -> title id, so the XEX certificate is fetched once per installed title. */
+  private val xexTitleIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
   suspend fun probePort(ip: String, port: Int, timeoutMs: Int = 450): Boolean =
       withContext(Dispatchers.IO) {
         try {
@@ -95,11 +98,27 @@ class XbdmClient {
               writer.flush()
             }
 
-            val resolvedTitleId = normalizeTitleId(info.titleId) ?: "00000000"
+            // Retail xbdm.xex omits titleid, so the id is recovered from the path (installed content)
+            // or, when the path has no id (package/disc launches), from the running XEX certificate.
+            val primaryTitleId =
+                normalizeTitleId(info.titleId)
+                    ?: titleIdFromExecutablePath(info.executablePath)
+                    ?: "00000000"
+            val path = info.executablePath
+            val xexTitleId =
+                if (primaryTitleId == "00000000" &&
+                    !path.isNullOrBlank() &&
+                    path.endsWith(".xex", ignoreCase = true)) {
+                  xexTitleIdCache[path]
+                      ?: readXexTitleId(ip, port, path)?.also { xexTitleIdCache[path] = it }
+                } else {
+                  null
+                }
+            val resolvedTitleId = xexTitleId ?: primaryTitleId
             ConsolePollResult(
                 activeProtocolLabel = "XBDM :$port",
                 titleId = resolvedTitleId,
-                executablePath = info.executablePath,
+                executablePath = path,
                 isXeFuActive = info.isXeFu || resolvedTitleId == "FFFE07D1",
             )
           }
@@ -326,3 +345,123 @@ internal fun parseTitleMetaName(text: String?): String? {
       ?.trim()
       ?.takeIf { it.isNotEmpty() }
 }
+/** Title ids embedded in installed-content paths, e.g. `...\Content\0000000000000000\58410A25\...`. */
+internal fun titleIdFromExecutablePath(path: String?): String? {
+  val segments = pathSegments(path)
+  for (i in 1 until segments.size) {
+    val segment = segments[i]
+    val parent = segments[i - 1]
+    val isTitleSegment =
+        segment.length == 8 && segment.all { it.isHexDigit() } &&
+            parent.length == 16 && parent.all(Char::isDigit)
+    if (isTitleSegment) return segment.uppercase()
+  }
+  return null
+}
+
+/**
+ * Human-readable name for paths that carry one (`...\Games\Halo 3\default.xex`). Installed and XBLA
+ * content only has numeric folders, so they yield null and the catalogue supplies the name instead.
+ */
+internal fun titleFromExecutablePath(path: String?): String? {
+  val segments = pathSegments(path)
+  if (segments.isEmpty()) return null
+  val fileIndex =
+      segments.indexOfLast {
+        it.endsWith(".xex", ignoreCase = true) || it.endsWith(".xbe", ignoreCase = true)
+      }
+  val folder =
+      segments.getOrNull(if (fileIndex > 0) fileIndex - 1 else segments.lastIndex) ?: return null
+  val isNumeric = folder.matches(Regex("[0-9A-Fa-f]{8}")) || folder.all(Char::isDigit)
+  return folder.takeIf {
+    it.isNotBlank() &&
+        !isNumeric &&
+        it.lowercase() !in SYSTEM_FOLDERS &&
+        !it.startsWith("Package_", ignoreCase = true) &&
+        !it.contains('.')
+  }
+}
+
+private val SYSTEM_FOLDERS =
+    setOf(
+        "compatibility",
+        "systempartition",
+        "content",
+        "cache",
+        "games",
+        "game",
+        "partition1",
+        "partition2",
+        "partition3",
+        "hdd",
+        "hddx",
+        "cdrom0",
+        "harddisk0",
+        "muint",
+        "usb0",
+        "d",
+    )
+
+private fun pathSegments(path: String?): List<String> =
+    path.orEmpty().split('\\', '/').map { it.trim() }.filter { it.isNotEmpty() }
+
+private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+/**
+ * Reads the running .xex over XBDM and pulls its title id out of the XEX2 execution info. This is the
+ * only way to identify package or disc launches, whose paths carry no title id.
+ */
+private fun readXexTitleId(ip: String, port: Int, path: String): String? =
+    runCatching {
+          java.net.Socket().use { socket ->
+            socket.connect(java.net.InetSocketAddress(ip, port), 2500)
+            socket.soTimeout = 2500
+            val input = socket.getInputStream()
+            val out = socket.getOutputStream()
+            out.write("getfile name=\"$path\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var titleId: String? = null
+            while (buffer.size() < 64 * 1024) {
+              val n = try { input.read(chunk) } catch (_: Exception) { break }
+              if (n <= 0) break
+              buffer.write(chunk, 0, n)
+              titleId = parseXexTitleId(buffer.toByteArray())
+              if (titleId != null) break
+            }
+            titleId
+          }
+        }
+        .getOrNull()
+
+/**
+ * Parses an XEX2 header and returns its title id.
+ *
+ * The optional header table (at 0x18, sized by the count at 0x14) maps keys to file offsets; key
+ * 0x00040006 points at the execution-info block, whose title id sits at +0x0C. All fields are
+ * big-endian.
+ */
+internal fun parseXexTitleId(bytes: ByteArray): String? {
+  val magic = indexOfAscii(bytes, "XEX2")
+  if (magic < 0 || bytes.size < magic + 0x18) return null
+  val headerCount = readU32Be(bytes, magic + 0x14)
+  if (headerCount == 0u || headerCount > 96u) return null
+  for (i in 0 until headerCount.toInt()) {
+    val entry = magic + 0x18 + i * 8
+    if (entry + 8 > bytes.size) return null
+    if (readU32Be(bytes, entry) != 0x00040006u) continue
+    val executionInfo = magic + readU32Be(bytes, entry + 4).toInt()
+    if (executionInfo < 0 || executionInfo + 0x10 > bytes.size) return null
+    val titleId = readU32Be(bytes, executionInfo + 0x0C)
+    if (titleId == 0u) return null
+    return titleId.toString(16).uppercase().padStart(8, '0')
+  }
+  return null
+}
+
+private fun readU32Be(bytes: ByteArray, offset: Int): UInt =
+    ((bytes[offset].toUInt() and 0xFFu) shl 24) or
+        ((bytes[offset + 1].toUInt() and 0xFFu) shl 16) or
+        ((bytes[offset + 2].toUInt() and 0xFFu) shl 8) or
+        (bytes[offset + 3].toUInt() and 0xFFu)

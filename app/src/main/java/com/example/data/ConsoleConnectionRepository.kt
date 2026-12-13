@@ -162,7 +162,13 @@ class ConsoleConnectionRepository(
             )
           }
           auroraRes != null -> Result.success(auroraRes)
-          xbdmRes != null -> Result.success(xbdmRes)
+          // Aurora unreachable: say so instead of silently looking like the user picked XBDM.
+          xbdmRes != null ->
+              Result.success(
+                  xbdmRes.copy(
+                      activeProtocolLabel = "XBDM :${profile.xbdmPort} (Aurora unavailable)"
+                  )
+              )
           else -> {
             val auroraErr = auroraDeferred.await().exceptionOrNull()?.message
             val xbdmErr = xbdmDeferred.await().exceptionOrNull()?.message

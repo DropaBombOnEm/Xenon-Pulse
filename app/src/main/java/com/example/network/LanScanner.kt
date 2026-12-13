@@ -79,7 +79,7 @@ class LanScanner(
                 semaphore.withPermit {
                   val ip = "$prefix.$octet"
                   val hasXbdm = xbdmClient.probePort(ip, xbdmPort, timeoutMs = 320)
-                  val hasAurora = auroraClient.probePort(ip, auroraPort, timeoutMs = 380)
+                  val hasAurora = auroraClient.probePort(ip, auroraPort, timeoutMs = 700)
                   if (hasXbdm || hasAurora) {
                     DiscoveredConsole(
                         ipAddress = ip,

@@ -12,7 +12,19 @@ enum class GamePlatform(val badgeLabel: String) {
   OG_XBOX("OG Xbox"),
   HOMEBREW("Homebrew / Tool"),
   DASHBOARD("Dashboard"),
-  UNKNOWN("Unknown Title"),
+  UNKNOWN("Unknown Title");
+
+  companion object {
+    /**
+     * Best-effort classification for a title the catalogue has never seen. XBLA lives in Microsoft's
+     * 5841xxxx block (the same rule the online catalogue uses), everything else on a 360 is a disc
+     * or Games-on-Demand title.
+     */
+    fun fromTitleId(titleId: String?): GamePlatform {
+      val tid = titleId?.trim()?.uppercase().orEmpty()
+      return if (tid.startsWith("5841")) XBLA else XBOX_360
+    }
+  }
 }
 
 data class ConsoleTelemetry(

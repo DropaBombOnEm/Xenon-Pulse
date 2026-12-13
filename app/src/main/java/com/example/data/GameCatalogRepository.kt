@@ -11,6 +11,7 @@ import com.example.model.CatalogSyncProgress
 import com.example.model.ConsolePollResult
 import com.example.model.GamePlatform
 import com.example.network.OnlineCatalogService
+import com.example.network.titleFromExecutablePath
 import com.example.network.XbdmClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -92,12 +93,16 @@ class GameCatalogRepository(
       }
     }
 
-    if (existing == null && !poll.auroraReportedName.isNullOrBlank()) {
-      val platform = if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.UNKNOWN
+    // XBDM cannot supply a name (retail xbdm has no titleid either), so fall back to the folder
+    // name for disc installs and let the catalogue fill in XBLA/GoD titles by id.
+    val fallbackName = poll.auroraReportedName ?: titleFromExecutablePath(poll.executablePath)
+    if (existing == null && !fallbackName.isNullOrBlank()) {
+      val platform =
+          if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(tid)
       existing =
           GameMetadataEntity(
               titleId = tid,
-              title = poll.auroraReportedName,
+              title = fallbackName,
               platform = platform.name,
               isBackwardsCompatOg = poll.isXeFuActive,
               sourceTag = "CONSOLE",
