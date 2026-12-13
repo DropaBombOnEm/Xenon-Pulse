@@ -124,47 +124,18 @@ discordpp::Activity BuildActivity(const Presence& p) {
 void WorkerLoop() {
     discordpp::Client client;
     client.SetApplicationId(g_app_id);
-    // Without this the SDK has no IPC to the Discord client: UpdateRichPresence still reports
-    // success locally, but nothing is ever sent, so no activity appears anywhere.
-    client.SetStatusChangedCallback(
-        [](discordpp::Client::Status status,
-           discordpp::Client::Error error,
-           int32_t error_detail) {
-            XP_LOGI(
-                "status changed: %d error %d detail %d",
-                static_cast<int>(status),
-                static_cast<int>(error),
-                error_detail);
-        });
-    client.Connect();
-    XP_LOGI("client connecting for app %llu", static_cast<unsigned long long>(g_app_id));
-    int last_status = -1;
-    auto last_connect_attempt = SteadyClock::now();
+    // Note: deliberately *not* calling Client::Connect(). The SDK documents that rich presence can
+    // be set while disconnected ("sets the rich presence in the current user's Discord client when
+    // available"), which is the mode this app has always used. Connecting instead triggers an auth
+    // handshake that a third-party client answers with 4004 (authentication failed), and the client
+    // clears presence on connect, so it would break the working path.
+    XP_LOGI("worker started for app %llu", static_cast<unsigned long long>(g_app_id));
 
     auto last_callbacks = SteadyClock::now();
 
     while (true) {
         Presence command;
         bool has_command = false;
-
-        const int status = static_cast<int>(client.GetStatus());
-        if (status != last_status) {
-            XP_LOGI("client status %d", status);
-            last_status = status;
-        }
-        // The client can refuse or drop the IPC (Discord not running yet, third-party client
-        // restarting); retry on a slow loop instead of sitting disconnected forever.
-        if (status == 0) {
-            const auto now = SteadyClock::now();
-            const auto since = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   now - last_connect_attempt)
-                                   .count();
-            if (since >= 8000) {
-                last_connect_attempt = now;
-                XP_LOGI("reconnecting");
-                client.Connect();
-            }
-        }
 
         {
             std::unique_lock<std::mutex> lock(g_mutex);
@@ -173,9 +144,7 @@ void WorkerLoop() {
             });
             if (g_stop_requested) break;
 
-            // Only send once the IPC is up (Status::Connected or better); the newest state stays
-            // queued until then instead of being dropped.
-            if (g_pending && status >= 2) {
+            if (g_pending) {
                 const auto now = SteadyClock::now();
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                                          now - g_last_sent)
@@ -198,6 +167,10 @@ void WorkerLoop() {
                 NotifyStatus(true, "cleared");
             } else {
                 auto activity = BuildActivity(command);
+                XP_LOGI(
+                    "sending activity details='%s' image='%s'",
+                    command.details.c_str(),
+                    command.large_image.c_str());
                 client.UpdateRichPresence(activity, [](discordpp::ClientResult result) {
                     if (result.Successful()) {
                         NotifyStatus(true, "ok");
@@ -218,8 +191,6 @@ void WorkerLoop() {
 
     client.ClearRichPresence();
     discordpp::RunCallbacks();
-    client.Disconnect();
-    XP_LOGI("client disconnected");
 }
 
 /** Stops the worker if it is running. Must be called without holding g_mutex. */
