@@ -51,6 +51,10 @@ data class ConsolePollResult(
     val auroraReportedName: String? = null,
     /** How the title id was recovered, shown in the UI so a wrong classification is diagnosable. */
     val identificationRoute: String? = null,
+    /** OG discs: region flags from the XBE certificate ("NTSC-U", "PAL", "Region-free"). */
+    val discRegion: String? = null,
+    /** OG discs: 0-based disc number from the certificate. */
+    val discNumber: Int? = null,
     val telemetry: ConsoleTelemetry? = null,
     val polledAtEpochMs: Long = System.currentTimeMillis(),
 )

@@ -137,6 +137,8 @@ class ConsoleConnectionRepository(
         auroraReportedName = result.auroraReportedName ?: identity.title,
         identificationRoute =
             if (ogTitleId != null) "XeFu XBE certificate" else "XeFu TitleMeta (name only)",
+        discRegion = result.discRegion ?: identity.region,
+        discNumber = result.discNumber ?: identity.discNumber,
         isXeFuActive = true,
     )
   }

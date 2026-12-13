@@ -213,7 +213,14 @@ class XbdmClient {
   }
 }
 
-data class XefuDiscIdentity(val titleId: String?, val title: String?)
+data class XefuDiscIdentity(
+    val titleId: String?,
+    val title: String?,
+    /** Region flags from the certificate: "NTSC-U", "NTSC-J", "PAL", "Region-free" or null. */
+    val region: String? = null,
+    /** Disc number as stored in the certificate (0-based), or null when unreadable. */
+    val discNumber: Int? = null,
+)
 
 /**
  * Parses an XBE certificate out of a `GAME:\default.xbe` read.
@@ -236,10 +243,32 @@ internal fun parseXbeIdentity(bytes: ByteArray): XefuDiscIdentity? {
       String(bytes.copyOfRange(cert + 12, cert + 92), Charsets.UTF_16LE)
           .substringBefore(Char(0))
           .trim()
+  // Region and disc number follow the media-type word. The ratings word is not exposed: repacked
+  // XBEs carry values that do not match the ESRB table, so it would be a guess.
+  var region: String? = null
+  var discNumber: Int? = null
+  if (cert + 0xB0 <= bytes.size) {
+    region = regionLabel(readU32Le(bytes, cert + 0xA0).toInt())
+    discNumber = readU32Le(bytes, cert + 0xA8).toInt().takeIf { it in 0..15 }
+  }
   return XefuDiscIdentity(
       titleId = titleId.toString(16).uppercase().padStart(8, '0'),
       title = name.ifBlank { null },
+      region = region,
+      discNumber = discNumber,
   )
+}
+
+private fun regionLabel(flags: Int): String? {
+  if (flags == 0) return null
+  if (flags and 0x7 == 0x7) return "Region-free"
+  val parts =
+      buildList {
+        if (flags and 0x1 != 0) add("NTSC-U")
+        if (flags and 0x2 != 0) add("NTSC-J")
+        if (flags and 0x4 != 0) add("PAL")
+      }
+  return parts.joinToString("/").ifBlank { null }
 }
 
 private fun indexOfAscii(bytes: ByteArray, needle: String): Int {

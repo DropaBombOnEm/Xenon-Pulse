@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 /** A single poll must never stall the loop, and one miss must not look like a disconnect. */
 private const val POLL_TIMEOUT_MS = 8_000L
 private const val FAILURE_TOLERANCE = 2
+/** Restarts of the polling loop must not poll again sooner than this. */
+private const val MIN_POLL_GAP_MS = 2_000L
 
 data class MonitorUiState(
     val activeConsole: ConsoleProfileEntity? = null,
@@ -130,6 +132,8 @@ class MonitorViewModel(
     }
   }
 
+  private var lastPollStartedMs = 0L
+
   private fun startPollingLoop(console: ConsoleProfileEntity) {
     pollingJob?.cancel()
     currentPolledConsoleId = console.id
@@ -152,11 +156,21 @@ class MonitorViewModel(
           connectionStatus.value is ConnectionStatus.Reconnecting) {
         connectionStatus.value = ConnectionStatus.Connecting
       }
-      executeSinglePoll(active)
+      executeSinglePoll(active, force = true)
     }
   }
 
-  private suspend fun executeSinglePoll(console: ConsoleProfileEntity) {
+  /**
+   * [force] is only for an explicit user refresh. Loop restarts (a console, preference or catalogue
+   * flow emission) used to fire an immediate extra poll, so two XBDM round trips landed a couple of
+   * seconds apart; the guard keeps restarts from polling faster than [MIN_POLL_GAP_MS].
+   */
+  private suspend fun executeSinglePoll(console: ConsoleProfileEntity, force: Boolean = false) {
+    if (!force) {
+      val elapsed = System.currentTimeMillis() - lastPollStartedMs
+      if (elapsed in 0 until MIN_POLL_GAP_MS) delay(MIN_POLL_GAP_MS - elapsed)
+    }
+    lastPollStartedMs = System.currentTimeMillis()
     val result =
         withTimeoutOrNull(POLL_TIMEOUT_MS) { consoleRepository.pollConsole(console) }
             ?: Result.failure(

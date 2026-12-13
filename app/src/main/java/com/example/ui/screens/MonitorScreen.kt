@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Star
@@ -669,6 +670,18 @@ private fun GameCapabilitiesAndMetadataCard(
               label = "XeFu OG Backwards Compat",
               highlighted = true,
               accentColor = MaterialTheme.colorScheme.secondary,
+          )
+        }
+        if (!poll.discRegion.isNullOrBlank()) {
+          CapabilityChip(
+              icon = Icons.Outlined.Public,
+              label = poll.discRegion,
+          )
+        }
+        if ((poll.discNumber ?: -1) >= 0) {
+          CapabilityChip(
+              icon = Icons.Outlined.DiscFull,
+              label = "Disc ${poll.discNumber!! + 1}",
           )
         }
         if (game?.supportsSystemLink == true) {
