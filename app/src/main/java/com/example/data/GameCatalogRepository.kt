@@ -48,6 +48,10 @@ internal fun isPlaceholderSummary(text: String?): Boolean {
   return value.contains("playable on modded Xbox 360 via XeFu", ignoreCase = true)
 }
 
+/** Titles whose metadata is resolved through IGDB (XBLA titles are Xbox 360 entries). */
+private val IGDB_PLATFORMS =
+    setOf(GamePlatform.OG_XBOX, GamePlatform.XBOX_360, GamePlatform.XBLA)
+
 class GameCatalogRepository(
     private val context: Context,
     private val gameDao: GameCatalogDao,
@@ -124,19 +128,19 @@ class GameCatalogRepository(
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
       val og = existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
-      return ensureArtwork(enrichOgFacts(og, allowOnlineEnrichment), poll.auroraReportedName)
+      return ensureArtwork(enrichWithIgdb(og, allowOnlineEnrichment), poll.auroraReportedName)
     }
 
     val resolved = existing ?: return null
     return ensureArtwork(
-        enrichOgFacts(resolved, allowOnlineEnrichment),
+        enrichWithIgdb(resolved, allowOnlineEnrichment),
         poll.auroraReportedName,
     )
   }
 
-  private val ogFactsAttempted = mutableSetOf<String>()
-  private val ogFactsInFlight = mutableSetOf<String>()
-  private val ogFactsRetryAfterMs = mutableMapOf<String, Long>()
+  private val igdbEnriched = mutableSetOf<String>()
+  private val igdbInFlight = mutableSetOf<String>()
+  private val igdbRetryAfterMs = mutableMapOf<String, Long>()
 
   /**
    * OG rows carry a name and an id only. Developer, publisher, release date, genre and a synopsis
@@ -146,74 +150,71 @@ class GameCatalogRepository(
    * failed (no network, bad credentials) retries later, and concurrent polls cannot start a second
    * request for the same title.
    */
-  private suspend fun enrichOgFacts(
+  private suspend fun enrichWithIgdb(
       entity: GameMetadataEntity,
       allowOnline: Boolean,
   ): GameMetadataEntity {
     if (!allowOnline) return entity
-    if (entity.resolvedPlatform() != GamePlatform.OG_XBOX) return entity
-    val missing =
-        entity.developer.isNullOrBlank() ||
-            entity.publisher.isNullOrBlank() ||
-            entity.releaseDate.isNullOrBlank() ||
-            entity.genres.isBlank() ||
-            // Rows enriched by an older build lack the extras; give them one refresh.
-            entity.themes.isBlank() ||
-            // The old fake synopsis must be replaced by the real summary.
-            isPlaceholderSummary(entity.shortDescription)
-    if (!missing) return entity
+    val platform = entity.resolvedPlatform()
+    if (platform !in IGDB_PLATFORMS) return entity
+    // Already enriched by IGDB in an earlier session (its covers live on images.igdb.com).
+    if (entity.boxartUrl.orEmpty().startsWith("https://images.igdb.com") &&
+        entity.platforms.isNotBlank()) {
+      return entity
+    }
     val titleId = entity.titleId
     val now = System.currentTimeMillis()
-    if (titleId in ogFactsAttempted || titleId in ogFactsInFlight) return entity
-    if ((ogFactsRetryAfterMs[titleId] ?: 0L) > now) return entity
+    if (titleId in igdbEnriched || titleId in igdbInFlight) return entity
+    if ((igdbRetryAfterMs[titleId] ?: 0L) > now) return entity
 
     val credentials = preferencesStore.igdb()
     if (!credentials.isConfigured) {
-      Log.d("OgFacts", "IGDB not configured: add Client ID + Secret in Settings")
+      Log.d("Igdb", "not configured: add Client ID + Secret in Settings")
       return entity
     }
 
-    ogFactsInFlight += titleId
+    igdbInFlight += titleId
     val facts =
         try {
           withTimeoutOrNull(12_000) {
-            igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret)
+            igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret, platform)
           }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
           // A poll restart must not consume the one attempt this title gets.
           throw cancelled
         } finally {
-          ogFactsInFlight -= titleId
+          igdbInFlight -= titleId
         }
 
     if (facts == null) {
-      Log.d("OgFacts", "IGDB '${entity.title}': no data (retrying in 60s)")
-      ogFactsRetryAfterMs[titleId] = System.currentTimeMillis() + 60_000
+      Log.d("Igdb", "'${entity.title}' (${platform.name}): no match (retrying in 60s)")
+      igdbRetryAfterMs[titleId] = System.currentTimeMillis() + 60_000
       return entity
     }
-    ogFactsAttempted += titleId
+    igdbEnriched += titleId
     Log.d(
-        "OgFacts",
-        "IGDB '${entity.title}' -> dev=${facts.developer} pub=${facts.publisher} " +
-            "date=${facts.releaseDate} genre=${facts.genres}",
+        "Igdb",
+        "'${entity.title}' -> dev=${facts.developer} pub=${facts.publisher} " +
+            "date=${facts.releaseDate} genre=${facts.genres} cover=${facts.coverUrl != null}",
     )
     val currentSummary = entity.shortDescription?.takeUnless { isPlaceholderSummary(it) }
     val enriched =
         entity.copy(
-            developer = entity.developer ?: facts.developer,
-            publisher = entity.publisher ?: facts.publisher,
-            releaseDate = entity.releaseDate ?: facts.releaseDate,
-            genres = entity.genres.ifBlank { facts.genres.orEmpty() },
-            shortDescription = currentSummary ?: facts.synopsis,
-            themes = entity.themes.ifBlank { facts.themes.orEmpty() },
-            gameModes = entity.gameModes.ifBlank { facts.gameModes.orEmpty() },
-            playerPerspectives =
-                entity.playerPerspectives.ifBlank { facts.playerPerspectives.orEmpty() },
-            platforms = entity.platforms.ifBlank { facts.platforms.orEmpty() },
-            keywords = entity.keywords.ifBlank { facts.keywords.orEmpty() },
-            alternateTitles = entity.alternateTitles.ifBlank { facts.alternateTitles.orEmpty() },
-            storyline = entity.storyline ?: facts.storyline,
-            igdbRating = entity.igdbRating ?: facts.rating,
+            // IGDB wins: it is the most consistent source and matched the right platform.
+            developer = facts.developer ?: entity.developer,
+            publisher = facts.publisher ?: entity.publisher,
+            releaseDate = facts.releaseDate ?: entity.releaseDate,
+            genres = facts.genres ?: entity.genres.ifBlank { null }.orEmpty(),
+            shortDescription = facts.synopsis ?: currentSummary,
+            themes = facts.themes ?: entity.themes,
+            gameModes = facts.gameModes ?: entity.gameModes,
+            playerPerspectives = facts.playerPerspectives ?: entity.playerPerspectives,
+            platforms = facts.platforms ?: entity.platforms,
+            keywords = facts.keywords ?: entity.keywords,
+            alternateTitles = facts.alternateTitles ?: entity.alternateTitles,
+            storyline = facts.storyline ?: entity.storyline,
+            igdbRating = facts.rating ?: entity.igdbRating,
+            boxartUrl = facts.coverUrl ?: entity.boxartUrl,
         )
     gameDao.upsert(enriched)
     return enriched

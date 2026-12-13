@@ -1,7 +1,10 @@
 package com.example
 
 import com.example.data.isPlaceholderSummary
+import com.example.model.GamePlatform
+import com.example.network.expectedIgdbPlatform
 import com.example.network.formatIgdbDate
+import com.example.network.igdbCoverUrl
 import com.example.network.igdbMatchScore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +13,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IgdbFactsTest {
+
+  @Test
+  fun `platform filter maps to the right IGDB ids`() {
+    assertEquals(11, expectedIgdbPlatform(GamePlatform.OG_XBOX))
+    assertEquals(12, expectedIgdbPlatform(GamePlatform.XBOX_360))
+    // XBLA titles are Xbox 360 entries in IGDB.
+    assertEquals(12, expectedIgdbPlatform(GamePlatform.XBLA))
+    assertNull(expectedIgdbPlatform(GamePlatform.DASHBOARD))
+  }
+
+  @Test
+  fun `covers come from the IGDB image CDN`() {
+    assertEquals(
+        "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1abc.jpg",
+        igdbCoverUrl("co1abc"),
+    )
+    assertNull(igdbCoverUrl("  "))
+    assertNull(igdbCoverUrl(null))
+  }
 
   @Test
   fun `release epochs render as MMM dd, yyyy in UTC`() {

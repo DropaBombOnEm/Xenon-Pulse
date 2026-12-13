@@ -1,6 +1,7 @@
 package com.example.network
 
 import android.util.Log
+import com.example.model.GamePlatform
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,6 +31,7 @@ data class GameFacts(
     val alternateTitles: String? = null,
     val storyline: String? = null,
     val rating: Double? = null,
+    val coverUrl: String? = null,
 ) {
   val isEmpty: Boolean
     get() =
@@ -45,7 +47,8 @@ data class GameFacts(
             keywords == null &&
             alternateTitles == null &&
             storyline == null &&
-            rating == null
+            rating == null &&
+            coverUrl == null
 }
 
 /**
@@ -66,7 +69,12 @@ class IgdbLookup(
   private var cachedTokenClientId: String? = null
   private var tokenExpiresAtMs = 0L
 
-  suspend fun fetchFacts(title: String, clientId: String, clientSecret: String): GameFacts? =
+  suspend fun fetchFacts(
+      title: String,
+      clientId: String,
+      clientSecret: String,
+      platform: GamePlatform? = null,
+  ): GameFacts? =
       withContext(Dispatchers.IO) {
         if (clientId.isBlank() || clientSecret.isBlank()) return@withContext null
         runCatching {
@@ -74,7 +82,7 @@ class IgdbLookup(
               val query =
                   "search \"$title\"; fields name,summary,storyline,rating,first_release_date," +
                       "genres.name,themes.name,game_modes.name,player_perspectives.name," +
-                      "platforms.name,keywords.name,alternative_names.name," +
+                      "platforms.id,platforms.name,keywords.name,alternative_names.name,cover.image_id," +
                       "involved_companies.developer,involved_companies.publisher," +
                       "involved_companies.company.name; limit 10;"
               val request =
@@ -92,7 +100,7 @@ class IgdbLookup(
                     }
                     response.body?.string()
                   } ?: return@runCatching null
-              parseIgdbGames(JSONArray(body), title)
+              parseIgdbGames(JSONArray(body), title, platform)
             }
             .getOrNull()
       }
@@ -123,22 +131,25 @@ class IgdbLookup(
 }
 
 /**
- * Picks the closest name match, preferring entries that list an Xbox platform, then maps the result
- * onto the fields the game card shows.
+ * Picks a hit for the right platform, then maps it onto the fields the game card shows.
+ *
+ * IGDB's search returns every generation of a title, so the platform filter is a hard requirement:
+ * a 360 game must resolve to an entry that lists Xbox 360 (12), never the Definitive Edition on
+ * Xbox One/Series. When no hit lists the expected platform the lookup returns null rather than
+ * mixing another version's summary, date and cover into this one.
  */
-internal fun parseIgdbGames(games: JSONArray, title: String): GameFacts? {
-  var best: JSONObject? = null
-  var bestScore = Int.MIN_VALUE
-  for (i in 0 until games.length()) {
-    val game = games.optJSONObject(i) ?: continue
-    val score =
-        igdbMatchScore(game.optString("name"), title) + igdbPlatformBonus(game.optJSONArray("platforms"))
-    if (score > bestScore) {
-      bestScore = score
-      best = game
-    }
-  }
-  val game = best ?: return null
+internal fun parseIgdbGames(
+    games: JSONArray,
+    title: String,
+    platform: GamePlatform? = null,
+): GameFacts? {
+  val expectedPlatform = expectedIgdbPlatform(platform)
+  val candidates = (0 until games.length()).mapNotNull { games.optJSONObject(it) }
+  val pool =
+      if (expectedPlatform == null) candidates
+      else candidates.filter { entry -> igdbPlatformIds(entry).contains(expectedPlatform) }
+  if (pool.isEmpty()) return null
+  val game = pool.maxByOrNull { igdbMatchScore(it.optString("name"), title) } ?: return null
 
   var developer: String? = null
   var publisher: String? = null
@@ -174,6 +185,7 @@ internal fun parseIgdbGames(games: JSONArray, title: String): GameFacts? {
           storyline =
               game.optString("storyline").takeIf { it.isNotBlank() }?.let { truncateAtSentence(it, 600) },
           rating = game.optDouble("rating", Double.NaN).takeIf { !it.isNaN() },
+          coverUrl = igdbCoverUrl(game.optJSONObject("cover")?.optString("image_id")),
       )
   return facts.takeUnless { it.isEmpty }
 }
@@ -186,18 +198,30 @@ private fun nameLabels(array: JSONArray?): List<String> {
       .distinct()
 }
 
-/** IGDB platform ids: 11 is Xbox (original), 12 is Xbox 360. */
-private fun igdbPlatformBonus(platforms: JSONArray?): Int {
-  if (platforms == null) return 0
-  var bonus = 0
-  for (i in 0 until platforms.length()) {
-    when (platforms.optInt(i)) {
-      11 -> bonus += 3
-      12 -> bonus += 1
+/** Xbox (original) is 11, Xbox 360 is 12 — XBLA titles are Xbox 360 entries. */
+internal fun expectedIgdbPlatform(platform: GamePlatform?): Int? =
+    when (platform) {
+      GamePlatform.OG_XBOX -> 11
+      GamePlatform.XBOX_360, GamePlatform.XBLA -> 12
+      else -> null
+    }
+
+private fun igdbPlatformIds(game: JSONObject): List<Int> {
+  val platforms = game.optJSONArray("platforms") ?: return emptyList()
+  return (0 until platforms.length()).mapNotNull { index ->
+    when (val entry = platforms.opt(index)) {
+      is Int -> entry.takeIf { it > 0 }
+      is JSONObject -> entry.optInt("id", -1).takeIf { it > 0 }
+      else -> null
     }
   }
-  return bonus
 }
+
+/** IGDB serves covers from its image CDN; `t_cover_big_2x` is 528x748, sharp enough for a card. */
+internal fun igdbCoverUrl(imageId: String?): String? =
+    imageId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/$it.jpg" }
 
 /** 100 for an exact normalised name, 60 for a prefix, 30 for a containment, else 0. */
 internal fun igdbMatchScore(candidate: String, wanted: String): Int {
