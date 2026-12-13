@@ -33,6 +33,11 @@ object DiscordPresence {
     fun attach(activity: Activity) {
         DiscordNative.attach(activity)
         Log.i(
+            "DiscordPresence",
+            "attach: available=${DiscordNative.isAvailable} configured=${settings.isConfigured} " +
+                "appIdLen=${settings.applicationId.length}",
+        )
+        Log.i(
             TAG,
             "attach: available=${DiscordNative.isAvailable} configured=${settings.isConfigured} " +
                 "appIdLen=${settings.applicationId.length}",
