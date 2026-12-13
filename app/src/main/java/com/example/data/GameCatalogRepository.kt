@@ -125,42 +125,64 @@ class GameCatalogRepository(
   }
 
   private val ogFactsAttempted = mutableSetOf<String>()
+  private val ogFactsInFlight = mutableSetOf<String>()
+  private val ogFactsRetryAfterMs = mutableMapOf<String, Long>()
 
   /**
    * OG rows carry a name and an id only. Developer, publisher, release date, genre and a synopsis
    * come from IGDB, fetched once per title (not once per poll) and persisted with the row.
+   *
+   * A lookup is only marked done when it actually returned data: an attempt that was cancelled or
+   * failed (no network, bad credentials) retries later, and concurrent polls cannot start a second
+   * request for the same title.
    */
   private suspend fun enrichOgFacts(
       entity: GameMetadataEntity,
       allowOnline: Boolean,
   ): GameMetadataEntity {
-    Log.d("OgFacts", "enter '${entity.title}' platform=${entity.platform} allow=$allowOnline")
-    if (!allowOnline) {
-      Log.d("OgFacts", "skip '${entity.title}': online enrichment disabled")
-      return entity
-    }
+    if (!allowOnline) return entity
     if (entity.resolvedPlatform() != GamePlatform.OG_XBOX) return entity
     val missing =
         entity.developer.isNullOrBlank() ||
             entity.publisher.isNullOrBlank() ||
             entity.releaseDate.isNullOrBlank() ||
             entity.genres.isBlank()
-    if (!missing || !ogFactsAttempted.add(entity.titleId)) return entity
+    if (!missing) return entity
+    val titleId = entity.titleId
+    val now = System.currentTimeMillis()
+    if (titleId in ogFactsAttempted || titleId in ogFactsInFlight) return entity
+    if ((ogFactsRetryAfterMs[titleId] ?: 0L) > now) return entity
+
     val credentials = preferencesStore.igdb()
     if (!credentials.isConfigured) {
       Log.d("OgFacts", "IGDB not configured: add Client ID + Secret in Settings")
       return entity
     }
+
+    ogFactsInFlight += titleId
     val facts =
-        withTimeoutOrNull(8_000) {
-          igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret)
+        try {
+          withTimeoutOrNull(12_000) {
+            igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret)
+          }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+          // A poll restart must not consume the one attempt this title gets.
+          throw cancelled
+        } finally {
+          ogFactsInFlight -= titleId
         }
+
+    if (facts == null) {
+      Log.d("OgFacts", "IGDB '${entity.title}': no data (retrying in 60s)")
+      ogFactsRetryAfterMs[titleId] = System.currentTimeMillis() + 60_000
+      return entity
+    }
+    ogFactsAttempted += titleId
     Log.d(
         "OgFacts",
-        "IGDB '${entity.title}' -> dev=${facts?.developer} pub=${facts?.publisher} " +
-            "date=${facts?.releaseDate} genre=${facts?.genres} syn=${facts?.synopsis?.take(40)}",
+        "IGDB '${entity.title}' -> dev=${facts.developer} pub=${facts.publisher} " +
+            "date=${facts.releaseDate} genre=${facts.genres}",
     )
-    if (facts == null) return entity
     val enriched =
         entity.copy(
             developer = entity.developer ?: facts.developer,

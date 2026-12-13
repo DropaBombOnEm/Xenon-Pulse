@@ -1,5 +1,6 @@
 package com.example.network
 
+import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,7 +68,10 @@ class IgdbLookup(
                       .build()
               val body =
                   httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
+                    if (!response.isSuccessful) {
+                      Log.w("Igdb", "games query failed: HTTP ${response.code}")
+                      return@use null
+                    }
                     response.body?.string()
                   } ?: return@runCatching null
               parseIgdbGames(JSONArray(body), title)
@@ -84,7 +88,10 @@ class IgdbLookup(
     val request = Request.Builder().url(url).post(ByteArray(0).toRequestBody(null)).build()
     val body =
         httpClient.newCall(request).execute().use { response ->
-          if (!response.isSuccessful) return@use null
+          if (!response.isSuccessful) {
+            Log.w("Igdb", "token request failed: HTTP ${response.code}")
+            return@use null
+          }
           response.body?.string()
         } ?: return null
     val json = JSONObject(body)
