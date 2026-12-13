@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
  */
 object DiscordPresence {
     private const val STABLE_MS = 5_000L
+    private const val HEARTBEAT_MS = 90_000L
     private const val TAG = "DiscordPresence"
 
     @Volatile private var settings = DiscordSettings()
@@ -29,6 +30,7 @@ object DiscordPresence {
     @Volatile private var pendingKey: String? = null
     @Volatile private var pendingSinceMs = 0L
     @Volatile private var sentKey: String? = null
+    @Volatile private var sentAtMs = 0L
 
     fun attach(activity: Activity) {
         DiscordNative.attach(activity)
@@ -135,7 +137,10 @@ object DiscordPresence {
         if (!current.isConfigured || !started) return
 
         val key = "$titleId|$title|$image|$consoleIp|$protocolLabel|$current"
-        if (key == sentKey) return
+        // A dropped client connection (app backgrounded, Discord restarted) clears the card while our
+        // dedupe still thinks it was sent, so identical state is re-sent on a slow heartbeat.
+        val stale = sentKey != null && System.currentTimeMillis() - sentAtMs > HEARTBEAT_MS
+        if (key == sentKey && !stale) return
 
         val now = System.currentTimeMillis()
         // Nothing published yet (fresh start or after idle): announce immediately. Only churn
@@ -181,6 +186,7 @@ object DiscordPresence {
         )
         Log.i(TAG, "publish details='$details' state='$state' image='$image' buttons=${buttons.size}")
         sentKey = key
+        sentAtMs = System.currentTimeMillis()
     }
 
     /** Console went idle or polling stopped: clear the card once. */
