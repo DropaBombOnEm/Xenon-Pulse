@@ -6,6 +6,7 @@ import com.example.network.expectedIgdbPlatform
 import com.example.network.formatIgdbDate
 import com.example.network.igdbCoverUrl
 import com.example.network.igdbMatchScore
+import com.example.network.searchTitleVariants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +14,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IgdbFactsTest {
+
+  @Test
+  fun `search spellings split run-together names and numerals`() {
+    assertTrue(searchTitleVariants("Area51").contains("Area 51"))
+    assertTrue(searchTitleVariants("Grand Theft Auto 3").contains("Grand Theft Auto III"))
+    assertEquals("Area51", searchTitleVariants("Area51").first())
+    assertTrue(searchTitleVariants("  ").isEmpty())
+  }
 
   @Test
   fun `platform filter maps to the right IGDB ids`() {

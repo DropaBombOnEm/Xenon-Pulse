@@ -79,31 +79,50 @@ class IgdbLookup(
         if (clientId.isBlank() || clientSecret.isBlank()) return@withContext null
         runCatching {
               val token = bearerToken(clientId, clientSecret) ?: return@runCatching null
-              val query =
-                  "search \"$title\"; fields name,summary,storyline,rating,first_release_date," +
-                      "genres.name,themes.name,game_modes.name,player_perspectives.name," +
-                      "platforms.id,platforms.name,keywords.name,alternative_names.name,cover.image_id," +
-                      "involved_companies.developer,involved_companies.publisher," +
-                      "involved_companies.company.name; limit 10;"
-              val request =
-                  Request.Builder()
-                      .url("https://api.igdb.com/v4/games")
-                      .addHeader("Client-ID", clientId)
-                      .addHeader("Authorization", "Bearer $token")
-                      .post(query.toRequestBody("text/plain".toMediaType()))
-                      .build()
-              val body =
-                  httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                      Log.w("Igdb", "games query failed: HTTP ${response.code}")
-                      return@use null
-                    }
-                    response.body?.string()
-                  } ?: return@runCatching null
-              parseIgdbGames(JSONArray(body), title, platform)
+              // XBE names are often run together ("Area51"), abbreviated or spelled with Arabic
+              // numerals; each spelling is searched until a platform-matching hit appears.
+              for (variant in searchTitleVariants(title)) {
+                val hit = search(variant, title, clientId, token, platform)
+                if (hit != null) {
+                  if (variant != title) Log.d("Igdb", "'$title' matched via '$variant'")
+                  return@runCatching hit
+                }
+              }
+              null
             }
             .getOrNull()
       }
+
+  private fun search(
+      queryTitle: String,
+      originalTitle: String,
+      clientId: String,
+      token: String,
+      platform: GamePlatform?,
+  ): GameFacts? {
+    val query =
+        "search \"${queryTitle.replace("\"", "")}\"; fields name,summary,storyline,rating," +
+            "first_release_date,genres.name,themes.name,game_modes.name,player_perspectives.name," +
+            "platforms.id,platforms.name,keywords.name,alternative_names.name,cover.image_id," +
+            "involved_companies.developer,involved_companies.publisher," +
+            "involved_companies.company.name; limit 10;"
+    val request =
+        Request.Builder()
+            .url("https://api.igdb.com/v4/games")
+            .addHeader("Client-ID", clientId)
+            .addHeader("Authorization", "Bearer $token")
+            .post(query.toRequestBody("text/plain".toMediaType()))
+            .build()
+    val body =
+        httpClient.newCall(request).execute().use { response ->
+          if (!response.isSuccessful) {
+            Log.w("Igdb", "games query failed: HTTP ${response.code}")
+            return null
+          }
+          response.body?.string()
+        } ?: return null
+    return parseIgdbGames(JSONArray(body), originalTitle, platform)
+  }
 
   private fun bearerToken(clientId: String, clientSecret: String): String? {
     val now = System.currentTimeMillis()
@@ -196,6 +215,27 @@ private fun nameLabels(array: JSONArray?): List<String> {
   return (0 until array.length())
       .mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
       .distinct()
+}
+
+/**
+ * Query spellings tried in order. XBE names often run words together ("Area51"), so the letter and
+ * digit boundaries are split, and the artwork variant generator adds numeral/colon spellings.
+ */
+internal fun searchTitleVariants(title: String): List<String> {
+  val base = title.trim()
+  if (base.isEmpty()) return emptyList()
+  val split =
+      base.replace(Regex("([A-Za-z])(\\d)"), "$1 $2").replace(Regex("(\\d)([A-Za-z])"), "$1 $2")
+  val variants = LinkedHashSet<String>()
+  variants += base
+  if (split != base) variants += split
+  variants += com.example.data.ArtworkSources.titleVariants(base)
+  variants += com.example.data.ArtworkSources.titleVariants(split)
+  return variants
+      .map { it.replace(Regex("\\s+"), " ").trim() }
+      .filter { it.isNotBlank() }
+      .distinct()
+      .take(4)
 }
 
 /** Xbox (original) is 11, Xbox 360 is 12 — XBLA titles are Xbox 360 entries. */

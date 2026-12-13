@@ -71,7 +71,7 @@ object ArtworkSources {
    * "Grand Theft Auto: San Andreas" vs "… - San Andreas". Both spellings are offered as candidates;
    * the resolver keeps the first one that actually serves an image.
    */
-  private fun titleVariants(title: String?): List<String> {
+  internal fun titleVariants(title: String?): List<String> {
     val raw = title?.trim()?.removeSuffix(".").orEmpty()
     if (raw.isEmpty()) return emptyList()
 
