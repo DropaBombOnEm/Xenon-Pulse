@@ -27,10 +27,14 @@ class CatalogRegistryAssetsTest {
   fun `every curated IGDB pin ships and parses`() {
     val pins = TitleIgdbPins.parse(assetLines("title_igdb_pins.tsv"))
 
-    assertEquals(28, pins.size)
+    assertEquals(31, pins.size)
     assertEquals(227989L, pins["4E4D0003"]!!.igdbGameId)
     assertEquals(5856L, pins["43430005"]!!.igdbGameId)
     assertEquals(5750L, pins["58490004"]!!.igdbGameId)
+    // Corrected from wrong name-search matches: the AC II bundle, NightCaster II and Alone in the Dark.
+    assertEquals(128L, pins["555307D4"]!!.igdbGameId)
+    assertEquals(47323L, pins["4D530008"]!!.igdbGameId)
+    assertEquals(1347L, pins["545407EE"]!!.igdbGameId)
     // The 2002 Xbox Defender, not the 1981 arcade original (3873) — its IGDB row already lists Xbox.
     assertEquals(85569L, pins["4D570006"]!!.igdbGameId)
     assertEquals(emptyList<String>(), pins["4D570006"]!!.extraPlatforms)
