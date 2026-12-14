@@ -66,6 +66,17 @@ object SystemTitleRegistry {
               sourceTag = "SYSTEM",
               isDetailsCached = true,
           ),
+          GameMetadataEntity(
+              titleId = "584E07D2",
+              title = "Xbox Live Indie Games (XBLIG)",
+              platform = GamePlatform.HOMEBREW.name,
+              developer = "Microsoft",
+              publisher = "Microsoft",
+              shortDescription =
+                  "Xbox Live Indie Games / XNA Indie Player environment. Not a game — the framework the console stores for running XBLIG titles.",
+              sourceTag = "SYSTEM",
+              isDetailsCached = true,
+          ),
       )
 
   /**

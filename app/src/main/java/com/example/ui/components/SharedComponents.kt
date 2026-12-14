@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -608,8 +609,9 @@ fun ConsoleEditorDialog(
 }
 
 /**
- * Cover artwork for a game card: real boxart when available, the Xbox sphere for dashboards and
- * homebrew shells (which never have boxart), and a controller glyph for everything else.
+ * Cover artwork for a game card: real boxart when available, a per-platform fallback (dashboards
+ * and homebrew tools share the same generic art, since neither has boxart), and a controller glyph
+ * for anything else.
  */
 @Composable
 fun GameCover(
@@ -672,7 +674,75 @@ private fun platformArtRes(platform: GamePlatform): Int? =
       GamePlatform.XBOX_360 -> R.drawable.art_xbox360
       GamePlatform.XBLA -> R.drawable.art_xbla
       GamePlatform.OG_XBOX -> R.drawable.art_og_xbox
-      GamePlatform.DASHBOARD -> R.drawable.art_dashboard
+      GamePlatform.DASHBOARD, GamePlatform.HOMEBREW -> R.drawable.art_dashboard
       else -> null
     }
+
+/**
+ * Zebra-striped key/value row. The value is a muted tone and right-aligned; the label is bright and
+ * leading, so long values wrap without colliding with the key.
+ */
+@Composable
+private fun MetadataRow(label: String, value: String?, striped: Boolean) {
+  if (value.isNullOrBlank()) return
+  Row(
+      modifier =
+          Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(8.dp))
+              .background(
+                  if (striped) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                  else Color.Transparent
+              )
+              .padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Spacer(modifier = Modifier.width(12.dp))
+    Text(
+        text = value,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f, fill = false),
+    )
+  }
+}
+
+/**
+ * Zebra-striped key/value table. Blank values are dropped *before* the stripe index is assigned, so
+ * a missing IGDB field (keywords, alt titles) does not flip the alternation for every row after it.
+ */
+@Composable
+fun MetadataTable(vararg rows: Pair<String, String?>) {
+  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    rows
+        .filter { !it.second.isNullOrBlank() }
+        .forEachIndexed { index, row -> MetadataRow(row.first, row.second, striped = index % 2 == 1) }
+  }
+}
+
+@Composable
+fun TextBlock(title: String, body: String) {
+  Column(
+      modifier =
+          Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(8.dp))
+              .background(MaterialTheme.colorScheme.surfaceContainerLow)
+              .padding(horizontal = 8.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(text = title, style = MaterialTheme.typography.titleSmall)
+    Text(
+        text = body,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
 

@@ -18,6 +18,7 @@ import org.json.JSONObject
 
 /** Developer/publisher/release/genre/synopsis for a title, as IGDB reports them. */
 data class GameFacts(
+    val name: String? = null,
     val developer: String? = null,
     val publisher: String? = null,
     val releaseDate: String? = null,
@@ -32,10 +33,12 @@ data class GameFacts(
     val storyline: String? = null,
     val rating: Double? = null,
     val coverUrl: String? = null,
+    val igdbUrl: String? = null,
 ) {
   val isEmpty: Boolean
     get() =
-        developer == null &&
+        name == null &&
+            developer == null &&
             publisher == null &&
             releaseDate == null &&
             genres == null &&
@@ -48,7 +51,8 @@ data class GameFacts(
             alternateTitles == null &&
             storyline == null &&
             rating == null &&
-            coverUrl == null
+            coverUrl == null &&
+            igdbUrl == null
 }
 
 /**
@@ -101,7 +105,7 @@ class IgdbLookup(
       platform: GamePlatform?,
   ): GameFacts? {
     val query =
-        "search \"${queryTitle.replace("\"", "")}\"; fields name,summary,storyline,rating," +
+        "search \"${queryTitle.replace("\"", "")}\"; fields slug,name,summary,storyline,rating," +
             "first_release_date,genres.name,themes.name,game_modes.name,player_perspectives.name," +
             "platforms.id,platforms.name,keywords.name,alternative_names.name,cover.image_id," +
             "involved_companies.developer,involved_companies.publisher," +
@@ -187,6 +191,7 @@ internal fun parseIgdbGames(
 
   val facts =
       GameFacts(
+          name = game.optString("name").takeIf { it.isNotBlank() },
           developer = developer,
           publisher = publisher,
           releaseDate = formatIgdbDate(game.optLong("first_release_date", 0L)),
@@ -205,6 +210,8 @@ internal fun parseIgdbGames(
               game.optString("storyline").takeIf { it.isNotBlank() }?.let { truncateAtSentence(it, 600) },
           rating = game.optDouble("rating", Double.NaN).takeIf { !it.isNaN() },
           coverUrl = igdbCoverUrl(game.optJSONObject("cover")?.optString("image_id")),
+          igdbUrl =
+              game.optString("slug").takeIf { it.isNotBlank() }?.let { "https://www.igdb.com/games/$it" },
       )
   return facts.takeUnless { it.isEmpty }
 }

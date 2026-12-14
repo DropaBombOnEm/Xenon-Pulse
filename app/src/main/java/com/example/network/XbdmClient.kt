@@ -133,6 +133,80 @@ class XbdmClient {
         }
       }
 
+  /**
+   * Lists a directory's subfolder names over XBDM `dirlist`. Used to enumerate the Content, Games and
+   * "Games (OG Xbox)" folders; the caller filters out non-game rows. Blocking — call from IO.
+   */
+  internal fun listDirectory(ip: String, port: Int, path: String): List<String> =
+      runCatching {
+            java.net.Socket().use { socket ->
+              socket.connect(InetSocketAddress(ip, port), 2500)
+              socket.soTimeout = 4000
+              val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+              val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
+              val banner = reader.readLine().orEmpty()
+              if (banner.startsWith("4") || banner.startsWith("5")) {
+                throw IllegalStateException("XBDM rejected connection: $banner")
+              }
+              writer.write("dirlist name=\"$path\"\r\n")
+              writer.flush()
+              val names = readDirectory(reader)
+              runCatching {
+                writer.write("bye\r\n")
+                writer.flush()
+              }
+              names
+            }
+          }
+          .getOrDefault(emptyList())
+
+  private fun readDirectory(reader: BufferedReader): List<String> {
+    val names = mutableListOf<String>()
+    while (true) {
+      val line = reader.readLine() ?: break
+      val trimmed = line.trim()
+      if (trimmed == "." || trimmed.startsWith("200 ") || trimmed.startsWith("4") || trimmed.startsWith("5")) break
+      // Only folders are game titles; loose files (name.txt, .ini, .xex) are ignored.
+      if (!line.contains("directory")) continue
+      Regex("""name="([^"]+)"""").find(line)?.let { names += it.groupValues[1] }
+      if (names.size >= 2000) break
+    }
+    return names
+  }
+
+  /** Reads an Original Xbox title id out of the first 4 KB of the XBE at [path]. Blocking — call from IO. */
+  internal fun readXbeTitleId(ip: String, port: Int, path: String): String? =
+      runCatching {
+            java.net.Socket().use { socket ->
+              socket.connect(InetSocketAddress(ip, port), 2500)
+              socket.soTimeout = 3000
+              val input = socket.getInputStream()
+              val out = socket.getOutputStream()
+              out.write("getfile name=\"$path\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
+              out.flush()
+              val buffer = java.io.ByteArrayOutputStream()
+              val chunk = ByteArray(2048)
+              var id: String? = null
+              while (buffer.size() < 8192) {
+                val n = try { input.read(chunk) } catch (_: Exception) { break }
+                if (n <= 0) break
+                buffer.write(chunk, 0, n)
+                id = parseXbeIdentity(buffer.toByteArray())?.titleId
+                if (id != null) break
+                // A missing/denied XBE answers a short "414- access denied" (no XE magic); bail instead
+                // of blocking on the socket read timeout for a file body that will never arrive.
+                val text = buffer.toString(Charsets.US_ASCII)
+                if (text.contains("denied") || text.contains("not found") ||
+                    Regex("""[45]\d\d[ -]""").containsMatchIn(text)
+                ) {
+                  break
+                }
+              }
+              id
+            }
+          }
+          .getOrNull()
+
   private fun readMultiLineResponse(reader: BufferedReader): List<String> {
     val lines = mutableListOf<String>()
     while (true) {
@@ -448,7 +522,7 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
  * Reads the running .xex over XBDM and pulls its title id out of the XEX2 execution info. This is the
  * only way to identify package or disc launches, whose paths carry no title id.
  */
-private fun readXexTitleId(ip: String, port: Int, path: String): String? =
+internal fun readXexTitleId(ip: String, port: Int, path: String): String? =
     runCatching {
           java.net.Socket().use { socket ->
             socket.connect(java.net.InetSocketAddress(ip, port), 2500)
@@ -466,6 +540,12 @@ private fun readXexTitleId(ip: String, port: Int, path: String): String? =
               buffer.write(chunk, 0, n)
               titleId = parseXexTitleId(buffer.toByteArray())
               if (titleId != null) break
+              val text = buffer.toString(Charsets.US_ASCII)
+              if (text.contains("denied") || text.contains("not found") ||
+                  Regex("""[45]\d\d[ -]""").containsMatchIn(text)
+              ) {
+                break
+              }
             }
             titleId
           }

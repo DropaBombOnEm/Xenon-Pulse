@@ -81,5 +81,6 @@ class AppContainer(application: Application, val imageLoader: ImageLoader) {
           onlineService = onlineCatalogService,
           preferencesStore = preferencesStore,
           imageLoader = imageLoader,
+          xbdmClient = xbdmClient,
       )
 }

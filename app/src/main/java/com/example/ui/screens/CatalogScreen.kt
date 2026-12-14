@@ -29,10 +29,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
@@ -46,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,17 +61,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.GameMetadataEntity
 import com.example.model.CatalogSyncProgress
+import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
 import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
+import com.example.ui.components.MetadataTable
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.TextBlock
 import java.text.DateFormat
 import java.util.Date
 
@@ -92,6 +97,10 @@ fun CatalogScreen(
     onOpenGameDetail: (GameMetadataEntity) -> Unit,
     onCloseGameDetail: () -> Unit,
     onCacheSelectedDetails: () -> Unit,
+    enrichProgress: EnrichProgress,
+    onIndexConsole: () -> Unit,
+    onFetchAllIgdb: () -> Unit,
+    onFixNames: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -107,8 +116,12 @@ fun CatalogScreen(
             ogXboxCount = ogXboxCount,
             syncProgress = syncProgress,
             lastSyncMs = lastSyncMs,
+            enrichProgress = enrichProgress,
             onStartFullSync = onStartFullSync,
             onDismissSyncError = onDismissSyncError,
+            onIndexConsole = onIndexConsole,
+            onFetchAllIgdb = onFetchAllIgdb,
+            onFixNames = onFixNames,
         )
       }
 
@@ -216,8 +229,12 @@ private fun OfflineSyncHeaderCard(
     ogXboxCount: Int,
     syncProgress: CatalogSyncProgress,
     lastSyncMs: Long?,
+    enrichProgress: EnrichProgress,
     onStartFullSync: () -> Unit,
     onDismissSyncError: () -> Unit,
+    onIndexConsole: () -> Unit,
+    onFetchAllIgdb: () -> Unit,
+    onFixNames: () -> Unit,
 ) {
   Card(
       shape = MaterialTheme.shapes.large,
@@ -294,6 +311,7 @@ private fun OfflineSyncHeaderCard(
       Button(
           onClick = onStartFullSync,
           enabled = !syncProgress.isSyncing,
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("download_full_catalog_button"),
       ) {
         if (syncProgress.isSyncing) {
@@ -303,7 +321,7 @@ private fun OfflineSyncHeaderCard(
               color = MaterialTheme.colorScheme.onPrimary,
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Downloading Databases…")
+          Text("Downloading Offline Catalog…")
         } else {
           Icon(
               imageVector = Icons.Outlined.CloudDownload,
@@ -311,7 +329,69 @@ private fun OfflineSyncHeaderCard(
               modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Download Full Database for Offline LAN")
+          Text("Download Offline Catalog")
+        }
+      }
+
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedButton(
+            onClick = onIndexConsole,
+            enabled = !enrichProgress.isRunning,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("index_console_button"),
+        ) {
+          Icon(Icons.Outlined.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Index Console")
+        }
+        OutlinedButton(
+            onClick = onFixNames,
+            enabled = !enrichProgress.isRunning,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("fix_names_button"),
+        ) {
+          Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Fix Names")
+        }
+      }
+
+      Button(
+          onClick = onFetchAllIgdb,
+          enabled = !enrichProgress.isRunning,
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("fetch_all_igdb_button"),
+      ) {
+        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Fetch IGDB Details")
+      }
+
+      if (enrichProgress.errorMessage != null) {
+        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp)) {
+          Text(
+              text = enrichProgress.errorMessage,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onErrorContainer,
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+          )
+        }
+      } else if (enrichProgress.isRunning || enrichProgress.done > 0) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+              text = enrichProgress.stageLabel.ifBlank { "Working…" },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.primary,
+          )
+          if (enrichProgress.total > 0) {
+            LinearProgressIndicator(
+                progress = { enrichProgress.done.toFloat() / enrichProgress.total },
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+            )
+          }
         }
       }
     }
@@ -418,6 +498,22 @@ private fun GameDetailSheetContent(
               .padding(bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    Box(
+        modifier =
+            Modifier.width(132.dp)
+                .aspectRatio(0.72f)
+                .clip(RoundedCornerShape(12.dp))
+                .align(Alignment.CenterHorizontally),
+        contentAlignment = Alignment.Center,
+    ) {
+      GameCover(
+          boxartUrl = game.boxartUrl,
+          platform = game.resolvedPlatform(),
+          sourceTag = game.sourceTag,
+          isXeFuActive = game.isBackwardsCompatOg,
+      )
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -461,48 +557,59 @@ private fun GameDetailSheetContent(
       if (game.isDetailsCached) {
         CapabilityChip(Icons.Outlined.Storage, "Full Details Cached")
       }
+      if (!game.userRating.isNullOrBlank()) {
+        CapabilityChip(
+            Icons.Outlined.Star,
+            "Rating ${game.userRating}",
+            highlighted = true,
+            accentColor = MaterialTheme.colorScheme.tertiary,
+        )
+      }
     }
 
     val desc = game.fullDescription ?: game.shortDescription
     if (!desc.isNullOrBlank()) {
-      Text(
-          text = desc,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      TextBlock(title = "Summary", body = desc)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      game.developer?.let {
-        Text("Developer: $it", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-      }
-      game.publisher?.let {
-        Text("Publisher: $it", style = MaterialTheme.typography.bodySmall)
-      }
-      game.releaseDate?.let {
-        Text("Release Date: $it", style = MaterialTheme.typography.bodySmall)
-      }
-      if (game.genreList().isNotEmpty()) {
-        Text("Genres: ${game.genreList().joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-      }
+    val storyline = game.storyline?.takeIf { it.isNotBlank() && it != desc }
+    if (storyline != null) {
+      TextBlock(title = "Story", body = storyline)
     }
 
-    Button(
-        onClick = onCacheDetails,
-        enabled = !isCaching,
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cache_single_game_button"),
-    ) {
-      if (isCaching) {
-        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Downloading Rich Details…")
-      } else {
-        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            if (game.isDetailsCached) "Refresh Rich Details & Cover"
-            else "Download Rich Details & Cover Offline"
-        )
+    MetadataTable(
+        "Developer" to game.developer,
+        "Publisher" to game.publisher,
+        "Release Date" to game.releaseDate,
+        "Genres" to game.genreList().joinToString(", ").ifBlank { null },
+        "Themes" to game.themes.ifBlank { null },
+        "Game Modes" to game.gameModes.ifBlank { null },
+        "Perspective" to game.playerPerspectives.ifBlank { null },
+        "Platforms" to game.platforms.ifBlank { null },
+        "Keywords" to game.keywords.ifBlank { null },
+        "Also known as" to game.alternateTitles.ifBlank { null },
+        "IGDB Rating" to
+            game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
+    )
+
+    val offerFetch =
+        game.resolvedPlatform().isIgdbEligible &&
+            (!game.isDetailsCached || game.boxartUrl.isNullOrBlank())
+    if (offerFetch) {
+      Button(
+          onClick = onCacheDetails,
+          enabled = !isCaching,
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cache_single_game_button"),
+      ) {
+        if (isCaching) {
+          CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Fetching IGDB Details…")
+        } else {
+          Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Fetch IGDB Details & Cover")
+        }
       }
     }
   }

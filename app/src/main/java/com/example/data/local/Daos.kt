@@ -49,12 +49,32 @@ interface GameCatalogDao {
   @Query("SELECT * FROM games WHERE titleId = :titleId LIMIT 1")
   suspend fun findByTitleId(titleId: String): GameMetadataEntity?
 
+  /** Console-indexed titles that are IGDB-eligible but have not been matched to an IGDB page yet. */
+  @Query(
+      """
+      SELECT * FROM games
+      WHERE installedOnConsole = 1
+        AND platform IN ('OG_XBOX', 'XBOX_360', 'XBLA')
+        AND (igdbUrl IS NULL OR igdbUrl = '')
+      ORDER BY title ASC
+      """
+  )
+  suspend fun findConsoleForIgdbEnrich(): List<GameMetadataEntity>
+
+  /** Drops "OG:<name>" fallback rows produced by an earlier indexer before title ids were resolved. */
+  @Query("DELETE FROM games WHERE titleId LIKE 'OG:%'")
+  suspend fun deleteSyntheticOgRows()
+
   @Query("DELETE FROM games WHERE titleId = :titleId AND sourceTag != 'SYSTEM'")
   suspend fun deleteNonSystemByTitleId(titleId: String)
 
   /** Drops cached XeFu host rows ("Xbox Back Compat") that older builds treated as games. */
   @Query("DELETE FROM games WHERE titleId IN ('FFFE07D1', 'FFFE07D2') AND sourceTag != 'SYSTEM'")
   suspend fun deleteHostTitleRows()
+
+  /** Drops non-retail "00…" Content rows (DLC/system blobs) that were indexed as bogus "Title …" games. */
+  @Query("DELETE FROM games WHERE titleId LIKE '00%' AND sourceTag != 'SYSTEM'")
+  suspend fun deleteNonRetailTitleRows()
 
   /** Earlier builds stored the literal string "null" for missing fields, which rendered badly. */
   @Query(
@@ -79,4 +99,7 @@ interface GameCatalogDao {
 
   @Query("SELECT COUNT(*) FROM games")
   suspend fun count(): Int
+
+  @Query("SELECT * FROM games ORDER BY title ASC")
+  suspend fun getAll(): List<GameMetadataEntity>
 }

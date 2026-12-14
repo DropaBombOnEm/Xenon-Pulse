@@ -19,3 +19,4 @@ debug.keystore
 .android-preview/
 buildlog.txt
 testlog.txt
+*.log

@@ -51,6 +51,9 @@ data class GameMetadataEntity(
     val alternateTitles: String = "",
     val storyline: String? = null,
     val igdbRating: Double? = null,
+    val igdbUrl: String? = null,
+    /** Set true for titles found on the console during "Index Console". */
+    val installedOnConsole: Boolean = false,
     val updatedAtMs: Long = System.currentTimeMillis(),
 ) {
   fun resolvedPlatform(): GamePlatform =

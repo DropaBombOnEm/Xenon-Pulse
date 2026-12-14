@@ -171,6 +171,7 @@ fun XenonPulseRoot(container: AppContainer) {
           factory =
               CatalogViewModel.factory(
                   container.gameCatalogRepository,
+                  container.consoleRepository,
                   container.preferencesStore,
               )
       )
@@ -352,6 +353,7 @@ fun XenonPulseRoot(container: AppContainer) {
             val lastSyncMs by catalogViewModel.lastSyncMs.collectAsStateWithLifecycle()
             val selectedGame by catalogViewModel.selectedGame.collectAsStateWithLifecycle()
             val isCachingSingle by catalogViewModel.isCachingSingle.collectAsStateWithLifecycle()
+            val enrichProgress by catalogViewModel.enrichProgress.collectAsStateWithLifecycle()
 
             CatalogScreen(
                 searchQuery = searchQuery,
@@ -371,6 +373,10 @@ fun XenonPulseRoot(container: AppContainer) {
                 onOpenGameDetail = catalogViewModel::openGameDetail,
                 onCloseGameDetail = catalogViewModel::closeGameDetail,
                 onCacheSelectedDetails = catalogViewModel::cacheSelectedGameDetails,
+                enrichProgress = enrichProgress,
+                onIndexConsole = catalogViewModel::indexConsole,
+                onFetchAllIgdb = catalogViewModel::fetchAllIgdb,
+                onFixNames = catalogViewModel::fixNames,
             )
           }
 

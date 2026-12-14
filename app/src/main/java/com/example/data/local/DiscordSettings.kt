@@ -10,19 +10,14 @@ data class DiscordSettings(
     val enabled: Boolean = false,
     val applicationId: String = "",
     val clientPackage: String = "",
+    val nameTemplate: String = "Xenon Pulse",
     val detailsTemplate: String = "{game}",
     val stateTemplate: String = "{ip} · {protocol}",
     val showTimer: Boolean = true,
     val showBoxart: Boolean = true,
     val customImageUrl: String = "",
-    val useX360DbArtwork: Boolean = true,
-    val httpsOnlyImages: Boolean = true,
     val button1Enabled: Boolean = false,
-    val button1Label: String = "",
-    val button1Url: String = "",
     val button2Enabled: Boolean = false,
-    val button2Label: String = "",
-    val button2Url: String = "",
 ) {
   val hasValidApplicationId: Boolean
     get() = applicationId.trim().let { it.length >= 17 && it.all(Char::isDigit) }
@@ -39,8 +34,15 @@ data class DiscordSettings(
 object DiscordCardText {
   const val MIN_LENGTH = 2
   const val MAX_LENGTH = 128
-  private const val MAX_BUTTON_LABEL = 32
-  private const val MAX_URL = 256
+
+  /** Fixed labels and target for the two presence buttons. */
+  const val GAME_INFO_BUTTON_LABEL = "Game Info"
+  const val GITHUB_BUTTON_LABEL = "Xenon Pulse - Github"
+  const val GITHUB_URL = "https://github.com/DropaBombOnEm/Xenon-Pulse"
+
+  /** Generic 360 sphere used as the last-resort image when a title has none of its own. */
+  const val FALLBACK_ARTWORK_URL =
+      "https://www.gamespot.com/wp-content/uploads/original/1601/16018044/4689246-xbox-11.jpg"
 
   fun render(template: String, values: Map<String, String>): String {
     var out = template
@@ -55,26 +57,19 @@ object DiscordCardText {
     return if (trimmed.length < MIN_LENGTH) "" else trimmed
   }
 
-  /** Button slots default to off; a slot needs both a label and an http(s) URL to be sent. */
-  fun buttons(settings: DiscordSettings): List<Pair<String, String>> =
+  /**
+   * The two presence buttons. Button 1 links to the current game's IGDB page and is omitted when the
+   * title has no IGDB entry; button 2 is a fixed link to the project on GitHub. Labels are fixed.
+   */
+  fun buttons(settings: DiscordSettings, igdbUrl: String?): List<Pair<String, String>> =
       buildList {
-            addIfValid(settings.button1Enabled, settings.button1Label, settings.button1Url)
-            addIfValid(settings.button2Enabled, settings.button2Label, settings.button2Url)
-          }
-          .take(2)
-
-  private fun MutableList<Pair<String, String>>.addIfValid(
-      enabled: Boolean,
-      label: String,
-      url: String,
-  ) {
-    if (!enabled) return
-    val cleanLabel = label.trim().take(MAX_BUTTON_LABEL)
-    val cleanUrl = url.trim().take(MAX_URL)
-    if (cleanLabel.isNotEmpty() && (cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://"))) {
-      add(cleanLabel to cleanUrl)
-    }
-  }
+        if (settings.button1Enabled && !igdbUrl.isNullOrBlank()) {
+          add(GAME_INFO_BUTTON_LABEL to igdbUrl)
+        }
+        if (settings.button2Enabled) {
+          add(GITHUB_BUTTON_LABEL to GITHUB_URL)
+        }
+      }
 
   /**
    * Every artwork URL the card may use, best first. Discord fetches these itself over TLS, so only
@@ -95,12 +90,17 @@ object DiscordCardText {
     val custom = settings.customImageUrl.trim()
     if (custom.startsWith("https://")) return listOf(custom.take(300))
     if (!settings.showBoxart) return emptyList()
-    return com.example.data.ArtworkSources.candidates(
-        boxartUrl = boxartUrl,
-        titleId = titleId,
-        title = title,
-        platform = platform,
-        includeX360Db = settings.useX360DbArtwork,
-    )
+    val candidates =
+        com.example.data.ArtworkSources.candidates(
+            boxartUrl = boxartUrl,
+            titleId = titleId,
+            title = title,
+            platform = platform,
+            includeX360Db = true,
+        )
+    // Dashboards, homebrew and unknown titles have no cover of their own, and a dead upstream URL
+    // would otherwise leave Discord with an empty large image. Append a generic Xbox sphere as the
+    // last resort so a card always has verified artwork.
+    return candidates + FALLBACK_ARTWORK_URL
   }
 }

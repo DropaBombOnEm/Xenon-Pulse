@@ -211,7 +211,7 @@ class AuroraNovaClient(
     val disc = optJSONObject("disc")
     if (disc != null) {
       val count = disc.optInt("count", 0)
-      if (count > 0) {
+      if (count > 1) {
         return "Disc ${disc.optInt("current", 0)}/$count"
       }
     }

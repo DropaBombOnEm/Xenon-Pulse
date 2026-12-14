@@ -34,19 +34,14 @@ class PreferencesStore(private val context: Context) {
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
     val DISCORD_APP_ID = stringPreferencesKey("discord_app_id")
     val DISCORD_CLIENT = stringPreferencesKey("discord_client_package")
+    val DISCORD_NAME_TEMPLATE = stringPreferencesKey("discord_name_template")
     val DISCORD_IMAGE = stringPreferencesKey("discord_image_url")
-    val DISCORD_X360DB_ART = booleanPreferencesKey("discord_x360db_art")
     val DISCORD_DETAILS = stringPreferencesKey("discord_details_template")
     val DISCORD_STATE = stringPreferencesKey("discord_state_template")
     val DISCORD_TIMER = booleanPreferencesKey("discord_show_timer")
     val DISCORD_BOXART = booleanPreferencesKey("discord_show_boxart")
-    val DISCORD_HTTPS_ONLY = booleanPreferencesKey("discord_https_only")
     val DISCORD_BTN1_ENABLED = booleanPreferencesKey("discord_btn1_enabled")
-    val DISCORD_BTN1_LABEL = stringPreferencesKey("discord_btn1_label")
-    val DISCORD_BTN1_URL = stringPreferencesKey("discord_btn1_url")
     val DISCORD_BTN2_ENABLED = booleanPreferencesKey("discord_btn2_enabled")
-    val DISCORD_BTN2_LABEL = stringPreferencesKey("discord_btn2_label")
-    val DISCORD_BTN2_URL = stringPreferencesKey("discord_btn2_url")
 
     val IGDB_CLIENT_ID = stringPreferencesKey("igdb_client_id")
     val IGDB_CLIENT_SECRET = stringPreferencesKey("igdb_client_secret")
@@ -110,19 +105,14 @@ class PreferencesStore(private val context: Context) {
             enabled = prefs[Keys.DISCORD_ENABLED] ?: false,
             applicationId = prefs[Keys.DISCORD_APP_ID] ?: "",
             clientPackage = prefs[Keys.DISCORD_CLIENT] ?: "",
+            nameTemplate = prefs[Keys.DISCORD_NAME_TEMPLATE] ?: "Xenon Pulse",
             detailsTemplate = prefs[Keys.DISCORD_DETAILS] ?: "{game}",
             stateTemplate = prefs[Keys.DISCORD_STATE] ?: "{ip} · {protocol}",
             showTimer = prefs[Keys.DISCORD_TIMER] ?: true,
             showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
             customImageUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
-            useX360DbArtwork = prefs[Keys.DISCORD_X360DB_ART] ?: true,
-            httpsOnlyImages = prefs[Keys.DISCORD_HTTPS_ONLY] ?: true,
             button1Enabled = prefs[Keys.DISCORD_BTN1_ENABLED] ?: false,
-            button1Label = prefs[Keys.DISCORD_BTN1_LABEL] ?: "",
-            button1Url = prefs[Keys.DISCORD_BTN1_URL] ?: "",
             button2Enabled = prefs[Keys.DISCORD_BTN2_ENABLED] ?: false,
-            button2Label = prefs[Keys.DISCORD_BTN2_LABEL] ?: "",
-            button2Url = prefs[Keys.DISCORD_BTN2_URL] ?: "",
         )
       }
 
@@ -131,19 +121,14 @@ class PreferencesStore(private val context: Context) {
       prefs[Keys.DISCORD_ENABLED] = settings.enabled
       prefs[Keys.DISCORD_APP_ID] = settings.applicationId.trim()
       prefs[Keys.DISCORD_CLIENT] = settings.clientPackage.trim()
+      prefs[Keys.DISCORD_NAME_TEMPLATE] = settings.nameTemplate
       prefs[Keys.DISCORD_DETAILS] = settings.detailsTemplate
       prefs[Keys.DISCORD_STATE] = settings.stateTemplate
       prefs[Keys.DISCORD_TIMER] = settings.showTimer
       prefs[Keys.DISCORD_BOXART] = settings.showBoxart
       prefs[Keys.DISCORD_IMAGE] = settings.customImageUrl.trim()
-      prefs[Keys.DISCORD_X360DB_ART] = settings.useX360DbArtwork
-      prefs[Keys.DISCORD_HTTPS_ONLY] = settings.httpsOnlyImages
       prefs[Keys.DISCORD_BTN1_ENABLED] = settings.button1Enabled
-      prefs[Keys.DISCORD_BTN1_LABEL] = settings.button1Label.trim()
-      prefs[Keys.DISCORD_BTN1_URL] = settings.button1Url.trim()
       prefs[Keys.DISCORD_BTN2_ENABLED] = settings.button2Enabled
-      prefs[Keys.DISCORD_BTN2_LABEL] = settings.button2Label.trim()
-      prefs[Keys.DISCORD_BTN2_URL] = settings.button2Url.trim()
     }
   }
 }

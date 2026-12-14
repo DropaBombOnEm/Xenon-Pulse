@@ -10,12 +10,15 @@ import com.example.data.local.PreferencesStore
 import com.example.data.local.SystemTitleRegistry
 import com.example.model.CatalogSyncProgress
 import com.example.model.ConsolePollResult
+import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
 import com.example.network.IgdbLookup
 import com.example.network.OnlineCatalogService
+import com.example.network.readXexTitleId
 import com.example.network.titleFromExecutablePath
 import com.example.network.XbdmClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +62,7 @@ class GameCatalogRepository(
     private val preferencesStore: PreferencesStore,
     private val imageLoader: ImageLoader,
     private val igdb: IgdbLookup = IgdbLookup(),
+    private val xbdmClient: XbdmClient = XbdmClient(),
 ) {
   val totalCatalogCount: Flow<Int> = gameDao.observeTotalCount()
   val ogXboxCount: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.OG_XBOX.name)
@@ -74,10 +78,11 @@ class GameCatalogRepository(
     gameDao.deleteHostTitleRows()
     // ...and cached the literal string "null" for missing boxart, which showed as blank covers.
     gameDao.clearPlaceholderArtwork()
+    // Non-retail "00…" Content folders (DLC/system blobs) were previously indexed as bogus "Title …" games.
+    gameDao.deleteNonRetailTitleRows()
+    // Always upsert so system entries (dashboards, homebrew, XBLIG/XNA) reflect the current registry.
     for (entry in SystemTitleRegistry.systemEntries) {
-      if (gameDao.findByTitleId(entry.titleId) == null) {
-        gameDao.upsert(entry)
-      }
+      gameDao.upsert(entry)
     }
   }
 
@@ -102,7 +107,7 @@ class GameCatalogRepository(
 
     // Canonical name from the bundled Xbox Original list. XBE names are inconsistent ("Area51"),
     // and the id-keyed name is what the metadata lookup should search for and what the card shows.
-    val canonicalName = OgTitleRegistry.nameFor(context, tid)
+    val canonicalName = GameTitleRegistry.nameFor(context, tid)
     if (existing != null && canonicalName != null && canonicalName != existing.title) {
       existing = existing.copy(title = canonicalName)
       gameDao.upsert(existing)
@@ -121,7 +126,11 @@ class GameCatalogRepository(
     // XBDM cannot supply a name (retail xbdm has no titleid either), so fall back to the folder
     // name for disc installs and let the catalogue fill in XBLA/GoD titles by id.
     val fallbackName =
-        canonicalName ?: poll.auroraReportedName ?: titleFromExecutablePath(poll.executablePath)
+        canonicalName
+            ?: poll.auroraReportedName
+                ?.let { GameTitleNormalizer.normalize(it).takeIf(String::isNotBlank) }
+            ?: titleFromExecutablePath(poll.executablePath)
+                ?.let { GameTitleNormalizer.normalize(it).takeIf(String::isNotBlank) }
     if (existing == null && !fallbackName.isNullOrBlank()) {
       val platform =
           if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(tid)
@@ -158,7 +167,7 @@ class GameCatalogRepository(
       entity: GameMetadataEntity,
       tid: String,
   ): GameMetadataEntity {
-    val canonical = OgTitleRegistry.nameFor(context, tid) ?: return entity
+    val canonical = GameTitleRegistry.nameFor(context, tid) ?: return entity
     if (canonical == entity.title) return entity
     val renamed = entity.copy(title = canonical)
     gameDao.upsert(renamed)
@@ -186,7 +195,9 @@ class GameCatalogRepository(
     if (platform !in IGDB_PLATFORMS) return entity
     // Already enriched by IGDB in an earlier session (its covers live on images.igdb.com).
     if (entity.boxartUrl.orEmpty().startsWith("https://images.igdb.com") &&
-        entity.platforms.isNotBlank()) {
+        entity.platforms.isNotBlank() &&
+        entity.igdbUrl != null &&
+        entity.isDetailsCached) {
       return entity
     }
     val titleId = entity.titleId
@@ -225,8 +236,18 @@ class GameCatalogRepository(
             "date=${facts.releaseDate} genre=${facts.genres} cover=${facts.coverUrl != null}",
     )
     val currentSummary = entity.shortDescription?.takeUnless { isPlaceholderSummary(it) }
+    // The bundled registry name is usually the most faithful (retail punctuation), but it can be
+    // absent or scene-styled ("Duke Nukem - Manhattan"); in those cases IGDB's name wins instead.
+    val registryTitle = GameTitleRegistry.nameFor(context, titleId)
+    val finalTitle =
+        if (registryTitle == null || registryTitle.startsWith("Title ") || registryTitle.contains(" - ")) {
+          facts.name ?: registryTitle ?: entity.title
+        } else {
+          registryTitle
+        }
     val enriched =
         entity.copy(
+            title = finalTitle,
             // IGDB wins: it is the most consistent source and matched the right platform.
             developer = facts.developer ?: entity.developer,
             publisher = facts.publisher ?: entity.publisher,
@@ -242,6 +263,8 @@ class GameCatalogRepository(
             storyline = facts.storyline ?: entity.storyline,
             igdbRating = facts.rating ?: entity.igdbRating,
             boxartUrl = facts.coverUrl ?: entity.boxartUrl,
+            igdbUrl = facts.igdbUrl ?: entity.igdbUrl,
+            isDetailsCached = true,
         )
     gameDao.upsert(enriched)
     return enriched
@@ -304,12 +327,12 @@ class GameCatalogRepository(
 
   suspend fun enrichSingleGameOnline(titleId: String): GameMetadataEntity? {
     val tid = XbdmClient.normalizeTitleId(titleId) ?: return null
-    val existing = gameDao.findByTitleId(tid)
-    val fetched = onlineService.lookupSingleTitleOnline(tid) ?: return existing
-    val merged = mergeGameRecords(existing, fetched)
-    gameDao.upsert(merged)
-    prefetchArtwork(merged)
-    return merged
+    val existing = gameDao.findByTitleId(tid) ?: return null
+    val base = onlineService.lookupSingleTitleOnline(tid)?.let { mergeGameRecords(existing, it) } ?: existing
+    val enriched = enrichWithIgdb(base, allowOnline = true)
+    gameDao.upsert(enriched)
+    prefetchArtwork(enriched)
+    return enriched
   }
 
   suspend fun downloadFullOfflineCatalog() {
@@ -414,6 +437,177 @@ class GameCatalogRepository(
 
   fun clearSyncError() {
     _syncProgress.value = _syncProgress.value.copy(errorMessage = null)
+  }
+
+  private val _enrichProgress = MutableStateFlow(EnrichProgress())
+  val enrichProgress: StateFlow<EnrichProgress> = _enrichProgress.asStateFlow()
+
+  private val systemTitleIds = SystemTitleRegistry.systemEntries.map { it.titleId }.toSet()
+
+  /**
+   * Enumerates the games installed on the console (XBDM dirlist over Content, Games and the OG Xbox
+   * folder) and upserts one row per title marked `installedOnConsole`. Name-only folders get their
+   * title id read from the .xex/.xbe header; names come from the x360db index where available.
+   */
+  suspend fun indexConsoleContents(ip: String, xbdmPort: Int): Int =
+      withContext(Dispatchers.IO) {
+        _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing installed titles…")
+        val contentIds =
+            xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Content\\0000000000000000")
+                .filter { isIndexableGameId(it) }
+        _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing Games folder…")
+        val gamesEntries = xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Games")
+        _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing Original Xbox games…")
+        val ogEntries = xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Games (OG Xbox)")
+
+        // (titleId?, name, isOgXbox)
+        val candidates = mutableListOf<Triple<String?, String, Boolean>>()
+        for (id in contentIds) candidates += Triple(id, "Title $id", false)
+        for (e in gamesEntries) {
+          if (e.matches(Regex("[0-9A-F]{8}"))) candidates += Triple(e, "Title $e", false)
+          else candidates += Triple(null, e, false)
+        }
+        for (e in ogEntries) candidates += Triple(null, e, true)
+
+        if (candidates.isEmpty()) {
+          _enrichProgress.value =
+              EnrichProgress(stageLabel = "No installed titles found (is xbdm.xex running on :$xbdmPort?)")
+          return@withContext 0
+        }
+
+        val nameIndex =
+            onlineService.fetchX360DbGamesIndex().getOrNull()?.associateBy { it.titleId }.orEmpty()
+
+        var added = 0
+        val total = candidates.size
+        // Remove any "OG:<name>" fallback rows a previous pass produced before ids were resolvable.
+        gameDao.deleteSyntheticOgRows()
+        candidates.forEachIndexed { index, (givenId, name, isOg) ->
+          val resolvedId =
+              givenId
+                  ?: if (isOg) {
+                    GameTitleRegistry.titleIdForName(context, name)
+                        ?: xbdmClient.readXbeTitleId(ip, xbdmPort, "Hdd:\\Games (OG Xbox)\\$name\\default.xbe")
+                  } else {
+                    readXexTitleId(ip, xbdmPort, "Hdd:\\Games\\$name\\default.xex")
+                  }
+          // An empty folder (or one whose header can't be read) is not an installed game — skip it.
+          if (resolvedId == null) return@forEachIndexed
+          val platform = if (isOg) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(resolvedId)
+          val registryName = GameTitleRegistry.nameFor(context, resolvedId)
+          val existing = gameDao.findByTitleId(resolvedId)
+          val described = nameIndex[resolvedId]
+          // Prefer the curated bundled name over x360db's raw XEX spelling ("Assassins CreedIV").
+          val displayTitle =
+              registryName
+                  ?: if (name.startsWith("Title ")) {
+                    described?.title?.let { GameTitleNormalizer.normalize(it) } ?: name
+                  } else {
+                    GameTitleNormalizer.normalize(described?.title ?: name)
+                  }
+          val row =
+              when {
+                existing != null ->
+                    existing.copy(installedOnConsole = true, title = registryName ?: existing.title)
+                described != null ->
+                    described.copy(
+                        installedOnConsole = true,
+                        platform = platform.name,
+                        title = displayTitle,
+                    )
+                else ->
+                    GameMetadataEntity(
+                        titleId = resolvedId,
+                        title = displayTitle,
+                        platform = platform.name,
+                        installedOnConsole = true,
+                        sourceTag = "CONSOLE",
+                    )
+              }
+          if (existing == null) added++
+          gameDao.upsert(row)
+          _enrichProgress.value =
+              EnrichProgress(isRunning = true, stageLabel = name, done = index + 1, total = total)
+        }
+        _enrichProgress.value =
+            EnrichProgress(stageLabel = "Indexed $added new title(s)", done = total, total = total)
+        added
+      }
+
+  /**
+   * Re-resolves every catalog title against the bundled registries and, when an id is unknown,
+   * normalises the raw name (dropping "(Disc N)" and fixing run-together casing). Used by "Fix Names".
+   */
+  suspend fun repairTitles(): Int =
+      withContext(Dispatchers.IO) {
+        _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Fixing game names…")
+        val all = gameDao.getAll()
+        val fixedTitles =
+            all.mapNotNull { entity ->
+              if (entity.sourceTag == "SYSTEM" || entity.platform == GamePlatform.DASHBOARD.name) {
+                return@mapNotNull null
+              }
+              val registryName = GameTitleRegistry.nameFor(context, entity.titleId)
+              val better =
+                  when {
+                    registryName != null -> registryName
+                    entity.title.startsWith("Title ") -> entity.title
+                    else -> GameTitleNormalizer.normalize(entity.title)
+                  }
+              if (better == entity.title) null else entity.copy(title = better)
+            }
+        if (fixedTitles.isNotEmpty()) gameDao.upsertAll(fixedTitles)
+        _enrichProgress.value =
+            EnrichProgress(
+                stageLabel = "Fixed ${fixedTitles.size} title(s)",
+                done = all.size,
+                total = all.size,
+            )
+        fixedTitles.size
+      }
+
+  /**
+   * Bulk IGDB fetch for the console-indexed titles that have no IGDB page yet. Matched titles are
+   * skipped by the query itself (`igdbUrl` is set on match), so this never re-fetches cached data.
+   */
+  suspend fun enrichConsoleWithIgdb() {
+    if (!preferencesStore.igdb().isConfigured) {
+      _enrichProgress.value =
+          EnrichProgress(errorMessage = "Add the IGDB Client ID + Secret in Settings first")
+      return
+    }
+    _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Finding titles to enrich…")
+    val toEnrich = gameDao.findConsoleForIgdbEnrich()
+    if (toEnrich.isEmpty()) {
+      _enrichProgress.value = EnrichProgress(stageLabel = "Nothing to fetch — console titles are already enriched")
+      return
+    }
+    toEnrich.forEachIndexed { index, entity ->
+      val updated = enrichWithIgdb(entity, allowOnline = true)
+      gameDao.upsert(updated)
+      _enrichProgress.value =
+          EnrichProgress(isRunning = true, stageLabel = entity.title, done = index + 1, total = toEnrich.size)
+      delay(300)
+    }
+    _enrichProgress.value =
+        EnrichProgress(
+            stageLabel = "Fetched IGDB details for ${toEnrich.size} title(s)",
+            done = toEnrich.size,
+            total = toEnrich.size,
+        )
+  }
+
+  fun setEnrichError(message: String) {
+    _enrichProgress.value = EnrichProgress(errorMessage = message)
+  }
+
+  private fun isIndexableGameId(titleId: String): Boolean {
+    if (!titleId.matches(Regex("[0-9A-F]{8}"))) return false
+    // No retail title id starts with 00 — such Content folders are DLC/system blobs (e.g. "00415608").
+    if (titleId.startsWith("00")) return false
+    if (titleId.startsWith("FFFE") || titleId.startsWith("FFFF") || titleId.startsWith("C0DE")) return false
+    if (titleId in systemTitleIds) return false
+    return true
   }
 
   private fun prefetchArtwork(game: GameMetadataEntity) {

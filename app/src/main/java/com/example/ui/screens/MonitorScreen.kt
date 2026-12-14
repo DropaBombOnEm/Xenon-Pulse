@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.data.GameTitleNormalizer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,8 +74,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -89,7 +88,9 @@ import com.example.model.GamePlatform
 import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.ConnectionPulseDot
+import com.example.ui.components.MetadataTable
 import com.example.ui.components.PlatformBadge
+import com.example.ui.components.TextBlock
 import com.example.ui.theme.MonoFontFamily
 
 @Composable
@@ -144,6 +145,8 @@ fun MonitorScreen(
             onToggleLivePolling = onToggleLivePolling,
             onSelectConsole = onSelectConsole,
             onOpenSetupGuide = onOpenSetupGuide,
+            gamertag = pollResult?.telemetry?.gamertag,
+            gamerscore = pollResult?.telemetry?.gamerscore,
         )
 
         if (connectionStatus is ConnectionStatus.Error) {
@@ -371,6 +374,8 @@ private fun ActiveConsoleHeaderCard(
     onToggleLivePolling: () -> Unit,
     onSelectConsole: (Long) -> Unit,
     onOpenSetupGuide: () -> Unit,
+    gamertag: String?,
+    gamerscore: Int?,
 ) {
   var showConsoleMenu by remember { mutableStateOf(false) }
 
@@ -426,6 +431,14 @@ private fun ActiveConsoleHeaderCard(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          gamertag?.let { tag ->
+            CapabilityChip(
+                icon = Icons.Outlined.Person,
+                label = gamerscore?.let { "$tag ($it G)" } ?: tag,
+                highlighted = true,
+                accentColor = MaterialTheme.colorScheme.primary,
+            )
+          }
         }
 
         DropdownMenu(
@@ -534,7 +547,7 @@ private fun GameHeroCard(
   val platform = game?.resolvedPlatform() ?: if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.UNKNOWN
   val displayTitle =
       game?.title
-          ?: poll.auroraReportedName
+          ?: poll.auroraReportedName?.let { GameTitleNormalizer.stripDiscSuffix(it) }
           ?: if (poll.isXeFuActive) "Original Xbox Title (XeFu)" else "Title ${poll.titleId}"
 
   Card(
@@ -608,7 +621,10 @@ private fun GameHeroCard(
       }
 
       AnimatedVisibility(
-          visible = game == null || !game.isDetailsCached,
+          visible =
+              game == null ||
+                  (game.resolvedPlatform().isIgdbEligible &&
+                      (!game.isDetailsCached || game.boxartUrl.isNullOrBlank())),
           enter = fadeIn(),
           exit = fadeOut(),
       ) {
@@ -620,7 +636,7 @@ private fun GameHeroCard(
           if (isEnrichingGame) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Fetching Online Metadata…")
+            Text("Fetching IGDB Details…")
           } else {
             Icon(
                 imageVector = Icons.Outlined.CloudDownload,
@@ -628,7 +644,7 @@ private fun GameHeroCard(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Download Metadata & Cover Offline")
+            Text("Fetch IGDB Details & Cover")
           }
         }
       }
@@ -679,12 +695,6 @@ private fun GameCapabilitiesAndMetadataCard(
               label = poll.discRegion,
           )
         }
-        if ((poll.discNumber ?: -1) >= 0) {
-          CapabilityChip(
-              icon = Icons.Outlined.DiscFull,
-              label = "Disc ${poll.discNumber!! + 1}",
-          )
-        }
         if (game?.supportsSystemLink == true) {
           CapabilityChip(
               icon = Icons.Outlined.Lan,
@@ -706,11 +716,16 @@ private fun GameCapabilitiesAndMetadataCard(
               highlighted = true,
           )
         }
-        val discLabel = poll.discInfo.orEmpty()
+        val discLabel =
+            poll.discInfo?.let { if (it.startsWith("Disc")) it else "Disc $it" }.orEmpty().ifBlank {
+              // The cert disc number is 0 for every single-disc title (and disc 1 of a set), so only
+              // surface a disc tag when it explicitly reports disc 2+.
+              (poll.discNumber ?: -1).let { if (it > 0) "Disc ${it + 1}" else "" }
+            }
         if (discLabel.isNotBlank()) {
           CapabilityChip(
               icon = Icons.Outlined.DiscFull,
-              label = if (discLabel.startsWith("Disc")) discLabel else "Disc $discLabel",
+              label = discLabel,
           )
         }
         if (!game?.userRating.isNullOrBlank()) {
@@ -765,70 +780,6 @@ private fun GameCapabilitiesAndMetadataCard(
         )
       }
     }
-  }
-}
-
-@Composable
-private fun MetadataRow(label: String, value: String?, striped: Boolean) {
-  if (value.isNullOrBlank()) return
-  Row(
-      modifier =
-          Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
-              .background(
-                  if (striped) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
-                  else Color.Transparent
-              )
-              .padding(horizontal = 8.dp, vertical = 6.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Spacer(modifier = Modifier.width(12.dp))
-    Text(
-        text = value,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.End,
-        modifier = Modifier.weight(1f, fill = false),
-    )
-  }
-}
-
-/**
- * Zebra-striped key/value table. Blank values are dropped *before* the stripe index is assigned, so
- * a missing IGDB field (keywords, alt titles) does not flip the alternation for every row after it.
- */
-@Composable
-private fun MetadataTable(vararg rows: Pair<String, String?>) {
-  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    rows
-        .filter { !it.second.isNullOrBlank() }
-        .forEachIndexed { index, row -> MetadataRow(row.first, row.second, striped = index % 2 == 1) }
-  }
-}
-
-@Composable
-private fun TextBlock(title: String, body: String) {
-  Column(
-      modifier =
-          Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
-              .background(MaterialTheme.colorScheme.surfaceContainerLow)
-              .padding(horizontal = 8.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    Text(text = title, style = MaterialTheme.typography.titleSmall)
-    Text(
-        text = body,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
   }
 }
 
@@ -909,10 +860,6 @@ private fun RuntimeAndTelemetryCard(
           }
           telemetry.memoryTempC?.let {
             CapabilityChip(Icons.Outlined.Memory, "eDRAM ${it.toInt()}°C")
-          }
-          telemetry.gamertag?.let { tag ->
-            val scoreSuffix = telemetry.gamerscore?.let { " ($it G)" }.orEmpty()
-            CapabilityChip(Icons.Outlined.Person, "$tag$scoreSuffix", highlighted = true)
           }
         }
 

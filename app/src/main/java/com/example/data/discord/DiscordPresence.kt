@@ -108,6 +108,7 @@ object DiscordPresence {
         consoleIp: String,
         protocolLabel: String,
         boxartUrl: String?,
+        igdbUrl: String? = null,
     ) {
         val current = settings
         if (!current.isConfigured || !started) return
@@ -118,7 +119,7 @@ object DiscordPresence {
         val candidates =
             DiscordCardText.imageCandidates(boxartUrl, titleId, title, platform, current)
         val image = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) }.orEmpty()
-        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image)
+        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image, igdbUrl)
     }
 
     @Synchronized
@@ -129,6 +130,7 @@ object DiscordPresence {
         consoleIp: String,
         protocolLabel: String,
         image: String,
+        igdbUrl: String?,
     ) {
         val current = settings
         if (!current.isConfigured || !started) return
@@ -160,15 +162,16 @@ object DiscordPresence {
                 "protocol" to protocolLabel,
                 "console" to consoleIp,
             )
+        val name = DiscordCardText.render(current.nameTemplate, values)
         val details = DiscordCardText.render(current.detailsTemplate, values)
         val state = DiscordCardText.render(current.stateTemplate, values)
         val caption =
             DiscordCardText.render("{platform} · {titleId}", values).ifBlank { "Xenon Pulse" }
-        val buttons = DiscordCardText.buttons(current)
+        val buttons = DiscordCardText.buttons(current, igdbUrl)
 
         DiscordNative.nativeSetPresence(
             /* type = */ 0,
-            /* name = */ "",
+            /* name = */ name,
             details,
             state,
             /* startMs = */ if (current.showTimer) sessionStartMs else 0L,
@@ -181,7 +184,7 @@ object DiscordPresence {
             buttons.map { it.second }.toTypedArray(),
             /* urgent = */ false,
         )
-        Log.i(TAG, "publish details='$details' state='$state' image='$image' buttons=${buttons.size}")
+        Log.i(TAG, "publish name='$name' details='$details' state='$state' image='$image' buttons=${buttons.size}")
         sentKey = key
         sentAtMs = System.currentTimeMillis()
     }

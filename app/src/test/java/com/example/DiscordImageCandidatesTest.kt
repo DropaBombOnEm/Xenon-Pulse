@@ -38,7 +38,8 @@ class DiscordImageCandidatesTest {
         "https://raw.githubusercontent.com/libretro-thumbnails/Microsoft_-_Xbox/master/Named_Boxarts/BloodRayne%202%20(USA).png",
         urls.first(),
     )
-    assertTrue(urls.drop(1).all { it.contains("Microsoft_-_Xbox/") })
+    assertTrue(urls.drop(1).dropLast(1).all { it.contains("Microsoft_-_Xbox/") })
+    assertEquals(DiscordCardText.FALLBACK_ARTWORK_URL, urls.last())
   }
 
   @Test
@@ -78,7 +79,7 @@ class DiscordImageCandidatesTest {
             .isEmpty()
     )
     assertEquals(
-        emptyList<String>(),
+        listOf(DiscordCardText.FALLBACK_ARTWORK_URL),
         DiscordCardText.imageCandidates(
             null,
             "FFFE07D2",

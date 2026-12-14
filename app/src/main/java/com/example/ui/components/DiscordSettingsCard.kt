@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +51,8 @@ fun DiscordSettingsCard(
     onUpdate: (DiscordSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+  var showAdvanced by rememberSaveable { mutableStateOf(false) }
+
   Card(
       modifier = modifier.fillMaxWidth().testTag("discord_settings_card"),
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -91,6 +94,13 @@ fun DiscordSettingsCard(
       )
 
       SettingsField(
+          value = settings.nameTemplate,
+          label = "Name (header)",
+          supportingText = "{game} {titleId} {platform} {ip} {protocol} {console}",
+          modifier = Modifier.fillMaxWidth(),
+          onCommit = { onUpdate(settings.copy(nameTemplate = it)) },
+      )
+      SettingsField(
           value = settings.detailsTemplate,
           label = "Details line",
           supportingText = "{game} {titleId} {platform} {ip} {protocol}",
@@ -109,50 +119,19 @@ fun DiscordSettingsCard(
       ToggleRow("Send boxart as the large image", settings.showBoxart) {
         onUpdate(settings.copy(showBoxart = it))
       }
-      SettingsField(
-          value = settings.customImageUrl,
-          label = "Custom image URL (https, optional)",
-          maxLength = 300,
-          keyboardType = KeyboardType.Uri,
-          modifier = Modifier.fillMaxWidth(),
-          onCommit = { onUpdate(settings.copy(customImageUrl = it)) },
-      )
-      ToggleRow("Use x360db cover (https) when boxart is http", settings.useX360DbArtwork) {
-        onUpdate(settings.copy(useX360DbArtwork = it))
+      ToggleRow("Show elapsed timer", settings.showTimer) {
+        onUpdate(settings.copy(showTimer = it))
       }
       Text(
           "Image source: " +
               (settings.customImageUrl.trim().takeIf { it.startsWith("https://") }
                   ?: if (!settings.showBoxart) "none"
-                  else if (settings.useX360DbArtwork) "x360db + libretro boxart (https, verified)"
-                  else "boxart, https only (verified)"),
+                  else "boxart (https, verified)"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      ToggleRow("Show elapsed timer", settings.showTimer) {
-        onUpdate(settings.copy(showTimer = it))
-      }
 
-      Text("Buttons (off by default)", style = MaterialTheme.typography.titleSmall)
-      ButtonSlot(
-          index = 1,
-          enabled = settings.button1Enabled,
-          label = settings.button1Label,
-          url = settings.button1Url,
-          onEnabledChange = { onUpdate(settings.copy(button1Enabled = it)) },
-          onLabelChange = { onUpdate(settings.copy(button1Label = it)) },
-          onUrlChange = { onUpdate(settings.copy(button1Url = it)) },
-      )
-      ButtonSlot(
-          index = 2,
-          enabled = settings.button2Enabled,
-          label = settings.button2Label,
-          url = settings.button2Url,
-          onEnabledChange = { onUpdate(settings.copy(button2Enabled = it)) },
-          onLabelChange = { onUpdate(settings.copy(button2Label = it)) },
-          onUrlChange = { onUpdate(settings.copy(button2Url = it)) },
-      )
-    }
+      Text("Discord client", style = MaterialTheme.typography.titleSmall)
       val context = LocalContext.current
       val detected = remember { DiscordClients.detect(context) }
       val effectiveTarget = DiscordClients.targetFor(settings.clientPackage, detected)
@@ -182,6 +161,35 @@ fun DiscordSettingsCard(
           onCommit = { onUpdate(settings.copy(clientPackage = it)) },
       )
 
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Advanced", style = MaterialTheme.typography.titleSmall)
+        TextButton(onClick = { showAdvanced = !showAdvanced }) {
+          Text(if (showAdvanced) "Hide" else "Show")
+        }
+      }
+      if (showAdvanced) {
+        SettingsField(
+            value = settings.customImageUrl,
+            label = "Custom image URL (https, optional)",
+            maxLength = 300,
+            keyboardType = KeyboardType.Uri,
+            modifier = Modifier.fillMaxWidth(),
+            onCommit = { onUpdate(settings.copy(customImageUrl = it)) },
+        )
+        Text("Buttons", style = MaterialTheme.typography.titleSmall)
+        ToggleRow("Game Info button", settings.button1Enabled) {
+          onUpdate(settings.copy(button1Enabled = it))
+        }
+        ToggleRow("GitHub button", settings.button2Enabled) {
+          onUpdate(settings.copy(button2Enabled = it))
+        }
+      }
+    }
+
   }
 }
 private fun statusLabel(status: DiscordStatus): String =
@@ -198,43 +206,6 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
   Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
     Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     Switch(checked = checked, onCheckedChange = onChange)
-  }
-}
-
-@Composable
-private fun ButtonSlot(
-    index: Int,
-    enabled: Boolean,
-    label: String,
-    url: String,
-    onEnabledChange: (Boolean) -> Unit,
-    onLabelChange: (String) -> Unit,
-    onUrlChange: (String) -> Unit,
-) {
-  Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-      Text("Button $index", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-      Switch(checked = enabled, onCheckedChange = onEnabledChange)
-    }
-    if (enabled) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsField(
-            value = label,
-            label = "Label",
-            maxLength = 32,
-            modifier = Modifier.width(130.dp),
-            onCommit = onLabelChange,
-        )
-        SettingsField(
-            value = url,
-            label = "https://…",
-            maxLength = 256,
-            keyboardType = KeyboardType.Uri,
-            modifier = Modifier.weight(1f),
-            onCommit = onUrlChange,
-        )
-      }
-    }
   }
 }
 

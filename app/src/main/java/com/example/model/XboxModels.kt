@@ -14,6 +14,10 @@ enum class GamePlatform(val badgeLabel: String) {
   DASHBOARD("Dashboard"),
   UNKNOWN("Unknown Title");
 
+  /** Titles whose rich metadata can come from IGDB (XBLA is an Xbox 360 entry there). */
+  val isIgdbEligible: Boolean
+    get() = this == OG_XBOX || this == XBOX_360 || this == XBLA
+
   companion object {
     /**
      * Best-effort classification for a title the catalogue has never seen. XBLA lives in Microsoft's
@@ -92,5 +96,13 @@ data class CatalogSyncProgress(
     val stageLabel: String = "",
     val progressFraction: Float = 0f,
     val syncedCount: Int = 0,
+    val errorMessage: String? = null,
+)
+
+data class EnrichProgress(
+    val isRunning: Boolean = false,
+    val stageLabel: String = "",
+    val done: Int = 0,
+    val total: Int = 0,
     val errorMessage: String? = null,
 )

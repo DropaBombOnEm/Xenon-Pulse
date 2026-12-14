@@ -321,6 +321,7 @@ class MonitorViewModel(
         consoleIp = console.ipAddress,
         protocolLabel = poll.activeProtocolLabel,
         boxartUrl = game.boxartUrl,
+        igdbUrl = game.igdbUrl,
     )
   }
 
