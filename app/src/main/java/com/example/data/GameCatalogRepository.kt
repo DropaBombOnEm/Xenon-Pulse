@@ -211,11 +211,27 @@ class GameCatalogRepository(
       return entity
     }
 
+    // A curated pin wins over the name search: fetch the exact IGDB entry a person hand-picked.
+    val pin = TitleIgdbPins.forTitle(context, titleId)
     igdbInFlight += titleId
     val facts =
         try {
           withTimeoutOrNull(12_000) {
-            igdb.fetchFacts(entity.title, credentials.clientId, credentials.clientSecret, platform)
+            if (pin != null) {
+              igdb.fetchPinnedFacts(
+                  pin.igdbGameId,
+                  pin.extraPlatforms,
+                  credentials.clientId,
+                  credentials.clientSecret,
+              )
+            } else {
+              igdb.fetchFacts(
+                  entity.title,
+                  credentials.clientId,
+                  credentials.clientSecret,
+                  platform,
+              )
+            }
           }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
           // A poll restart must not consume the one attempt this title gets.

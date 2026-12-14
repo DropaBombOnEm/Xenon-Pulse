@@ -62,6 +62,14 @@ data class GameFacts(
  * committed. Auth is the client-credentials grant and the token is cached until shortly before it
  * expires; an empty configuration simply disables the lookup.
  */
+
+/** Fields requested for every games query; kept in one place so the pin + name-search stay in sync. */
+private const val GAME_FIELDS =
+    "fields slug,name,summary,storyline,rating,first_release_date,genres.name,themes.name," +
+        "game_modes.name,player_perspectives.name,platforms.id,platforms.name,keywords.name," +
+        "alternative_names.name,cover.image_id,involved_companies.developer," +
+        "involved_companies.publisher,involved_companies.company.name;"
+
 class IgdbLookup(
     private val httpClient: OkHttpClient =
         OkHttpClient.Builder()
@@ -97,6 +105,34 @@ class IgdbLookup(
             .getOrNull()
       }
 
+  /**
+   * Resolves a curated pin: fetches the exact IGDB entry by id, skipping the name search *and* the
+   * platform filter (a person already chose this entry), then folds in any platform labels the entry
+   * is missing. Returns null on any failure so the caller can fall back or retry.
+   */
+  suspend fun fetchPinnedFacts(
+      gameId: Long,
+      extraPlatforms: List<String>,
+      clientId: String,
+      clientSecret: String,
+  ): GameFacts? =
+      withContext(Dispatchers.IO) {
+        if (clientId.isBlank() || clientSecret.isBlank()) return@withContext null
+        runCatching {
+              val token = bearerToken(clientId, clientSecret) ?: return@runCatching null
+              val body =
+                  queryGames("$GAME_FIELDS where id = $gameId; limit 1;", clientId, token)
+                      ?: return@runCatching null
+              val facts = parseIgdbGames(JSONArray(body), "", null) ?: return@runCatching null
+              if (extraPlatforms.isEmpty()) {
+                facts
+              } else {
+                facts.copy(platforms = mergePlatforms(facts.platforms, extraPlatforms))
+              }
+            }
+            .getOrNull()
+      }
+
   private fun search(
       queryTitle: String,
       originalTitle: String,
@@ -104,12 +140,13 @@ class IgdbLookup(
       token: String,
       platform: GamePlatform?,
   ): GameFacts? {
-    val query =
-        "search \"${queryTitle.replace("\"", "")}\"; fields slug,name,summary,storyline,rating," +
-            "first_release_date,genres.name,themes.name,game_modes.name,player_perspectives.name," +
-            "platforms.id,platforms.name,keywords.name,alternative_names.name,cover.image_id," +
-            "involved_companies.developer,involved_companies.publisher," +
-            "involved_companies.company.name; limit 10;"
+    val query = "search \"${queryTitle.replace("\"", "")}\"; $GAME_FIELDS limit 10;"
+    val body = queryGames(query, clientId, token) ?: return null
+    return parseIgdbGames(JSONArray(body), originalTitle, platform)
+  }
+
+  /** Runs a raw IGDB games query and returns the response body, or null on any failure. */
+  private fun queryGames(query: String, clientId: String, token: String): String? {
     val request =
         Request.Builder()
             .url("https://api.igdb.com/v4/games")
@@ -117,15 +154,13 @@ class IgdbLookup(
             .addHeader("Authorization", "Bearer $token")
             .post(query.toRequestBody("text/plain".toMediaType()))
             .build()
-    val body =
-        httpClient.newCall(request).execute().use { response ->
-          if (!response.isSuccessful) {
-            Log.w("Igdb", "games query failed: HTTP ${response.code}")
-            return null
-          }
-          response.body?.string()
-        } ?: return null
-    return parseIgdbGames(JSONArray(body), originalTitle, platform)
+    return httpClient.newCall(request).execute().use { response ->
+      if (!response.isSuccessful) {
+        Log.w("Igdb", "games query failed: HTTP ${response.code}")
+        return null
+      }
+      response.body?.string()
+    }
   }
 
   private fun bearerToken(clientId: String, clientSecret: String): String? {
@@ -222,6 +257,17 @@ private fun nameLabels(array: JSONArray?): List<String> {
   return (0 until array.length())
       .mapNotNull { array.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
       .distinct()
+}
+
+/**
+ * Appends curated platform labels (e.g. "Xbox") to IGDB's comma-separated list, de-duplicated and
+ * preserving IGDB's order first. Used by pinned entries whose IGDB row omits the console they shipped on.
+ */
+internal fun mergePlatforms(existing: String?, extra: List<String>): String? {
+  val labels = LinkedHashSet<String>()
+  existing.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { labels += it }
+  extra.map { it.trim() }.filter { it.isNotEmpty() }.forEach { labels += it }
+  return labels.joinToString(", ").ifBlank { null }
 }
 
 /**

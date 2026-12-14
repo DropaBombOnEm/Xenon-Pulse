@@ -6,6 +6,7 @@ import com.example.network.expectedIgdbPlatform
 import com.example.network.formatIgdbDate
 import com.example.network.igdbCoverUrl
 import com.example.network.igdbMatchScore
+import com.example.network.mergePlatforms
 import com.example.network.searchTitleVariants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,5 +71,16 @@ class IgdbFactsTest {
     assertTrue(igdbMatchScore("BloodRayne 2", "BloodRayne") == 60)
     assertTrue(igdbMatchScore("Halo: Combat Evolved", "Halo") == 60)
     assertEquals(0, igdbMatchScore("Halo 3", "Crackdown"))
+  }
+
+  @Test
+  fun `pinned entries add missing platform labels without duplicates`() {
+    assertEquals("Xbox", mergePlatforms(null, listOf("Xbox")))
+    assertEquals("PlayStation 2, Xbox", mergePlatforms("PlayStation 2", listOf("Xbox")))
+    assertEquals("Wii, Xbox", mergePlatforms("Wii", listOf("Xbox")))
+    // IGDB already lists it, so nothing is duplicated.
+    assertEquals("Xbox", mergePlatforms("Xbox", listOf("Xbox")))
+    assertNull(mergePlatforms(null, emptyList()))
+    assertNull(mergePlatforms("   ", emptyList()))
   }
 }
