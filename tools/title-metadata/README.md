@@ -11,9 +11,17 @@ Run in order (Python 3, no third-party packages):
 python build_index.py     # Phase 1: title_index.tsv   (titleId -> platform, name, catalogue fields)
 python resolve_batch.py   # Phase 2a: resolved.tsv     (fast batched exact-name pass)
 python resolve_igdb.py    # Phase 2b: resolved.tsv     (per-title fuzzy pass; resumable)
+python resolve_retry.py   # Phase 2c: resolved.tsv     (second chance: wider variants + substring probe)
 python build_asset.py     # Phase 4: writes app/src/main/assets/title_metadata.tsv
 python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>.jpg (~10 KB each)
 ```
+
+- `resolve_retry.py` picks up the ids phase 2 left in `resolution_log.tsv` (2,653 of them) and tries
+  harder: name variants with the marks stripped, colon/dash swapped both ways, two-digit years
+  expanded and ALL CAPS title-cased, plus a `name ~ *"..."*` substring probe narrowed by a year
+  window, plus an exact-name attempt. It appends to the same `resolved.tsv`, so
+  `resolve_details.py`, `build_asset.py` and `fetch_covers.py` pick the recovered titles up unchanged.
+  Its own log is `retry_log.tsv` (`RECOVERED` / `STILL_UNMATCHED`); progress in `retry_progress.txt`.
 
 - `resolve_igdb.py` is rate-limited to the IGDB free tier (4 requests/second) and resumable: it
   skips ids already present in `resolved.tsv`, so it can be re-run after an interruption. Progress
