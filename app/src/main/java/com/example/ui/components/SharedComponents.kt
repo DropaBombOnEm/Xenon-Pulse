@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,6 +82,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.BundledGameInfo
+import com.example.data.CoverStore
 import com.example.data.local.ConsoleProfileEntity
 import com.example.model.ConnectionStatus
 import com.example.model.DiscoveredConsole
@@ -609,9 +613,9 @@ fun ConsoleEditorDialog(
 }
 
 /**
- * Cover artwork for a game card: real boxart when available, a per-platform fallback (dashboards
- * and homebrew tools share the same generic art, since neither has boxart), and a controller glyph
- * for anything else.
+ * Cover artwork for a game card: the bundled cover when one ships with the app, otherwise real
+ * boxart from the network, a per-platform fallback (dashboards and homebrew tools share the same
+ * generic art, since neither has boxart), and a controller glyph for anything else.
  */
 @Composable
 fun GameCover(
@@ -621,17 +625,22 @@ fun GameCover(
     modifier: Modifier = Modifier,
     iconSize: Dp = 40.dp,
     isXeFuActive: Boolean = false,
+    titleId: String? = null,
 ) {
   val artRes = platformArtRes(platform)
   val isHomebrewShell = sourceTag == "SYSTEM" && platform == GamePlatform.HOMEBREW
   // Legacy rows stored the literal string "null"; genuinely dead catalogue URLs also fall back to art.
   val remoteUrl = boxartUrl?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+  val context = LocalContext.current
+  // The bundled 90x128 cover paints instantly and offline; the remote URL is the fallback.
+  val localCover = remember(titleId) { CoverStore.localCoverUri(context, titleId) }
+  val cover = localCover ?: remoteUrl
   val fallbackPainter = painterResource(id = artRes ?: R.drawable.ic_xbox_logo)
 
   when {
-    remoteUrl != null ->
+    cover != null ->
         AsyncImage(
-            model = remoteUrl,
+            model = cover,
             contentDescription = stringResource(id = R.string.cd_game_cover),
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize(),
@@ -744,5 +753,96 @@ fun TextBlock(title: String, body: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
+}
+
+
+/**
+ * The richer IGDB record that ships with the app: ratings breakdown, age rating, engine, series,
+ * multiplayer modes, per-region release dates, similar games, a screenshot strip and video links.
+ * Everything here is already on disk - nothing is fetched when the card is opened.
+ */
+@Composable
+fun BundledFacts(info: BundledGameInfo, modifier: Modifier = Modifier) {
+  val rows =
+      buildList<Pair<String, String?>> {
+            info.totalRating?.let {
+              add(
+                  "Community rating" to
+                      String.format(
+                          java.util.Locale.US,
+                          "%.1f / 100 (%d ratings)",
+                          it,
+                          info.totalRatingCount ?: 0,
+                      )
+              )
+            }
+            info.aggregatedRating?.let {
+              add("Critic rating" to String.format(java.util.Locale.US, "%.1f / 100", it))
+            }
+            info.ageRatingLabel?.let { add("Age rating" to it) }
+            info.engine?.let { add("Engine" to it) }
+            (info.collection ?: info.franchise)?.let { add("Series" to it) }
+            humanizeMultiplayer(info.multiplayer)?.let { add("Multiplayer" to it) }
+            info.releaseDates
+                .takeIf { it.isNotEmpty() }
+                ?.let { dates ->
+                  add("Release dates" to dates.joinToString(" · ") { it.replace('|', ' ').trim() })
+                }
+            info.similarGames.takeIf { it.isNotEmpty() }?.let {
+              add("Similar games" to it.joinToString(", "))
+            }
+          }
+  if (rows.isNotEmpty()) MetadataTable(*rows.toTypedArray())
+
+  if (info.screenshotUrls.isNotEmpty()) {
+    Text(
+        text = "Screenshots (IGDB)",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      info.screenshotUrls.take(12).forEach { url ->
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier =
+                Modifier.size(width = 176.dp, height = 99.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        )
+      }
+    }
+  }
+
+  if (info.videoUrls.isNotEmpty()) {
+    MetadataTable("Videos" to info.videoUrls.take(4).joinToString("\n"))
+  }
+}
+
+/** IGDB stores multiplayer as `key=value` pairs; turn the interesting ones into words. */
+private fun humanizeMultiplayer(raw: String?): String? {
+  if (raw.isNullOrBlank()) return null
+  val labels =
+      raw.split(',').mapNotNull { entry ->
+        val key = entry.substringBefore('=')
+        val value = entry.substringAfter('=', "")
+        val flag = value.equals("true", ignoreCase = true)
+        when (key) {
+          "campaigncoop" -> "Campaign co-op".takeIf { flag }
+          "onlinecoop" -> "Online co-op".takeIf { flag }
+          "offlinecoop" -> "Offline co-op".takeIf { flag }
+          "lancoop" -> "LAN co-op".takeIf { flag }
+          "splitscreen" -> "Split screen".takeIf { flag }
+          "dropin" -> "Drop-in".takeIf { flag }
+          "onlinemax" -> "Up to $value online".takeIf { (value.toIntOrNull() ?: 1) > 1 }
+          "offlinemax" -> "Up to $value offline".takeIf { (value.toIntOrNull() ?: 1) > 1 }
+          else -> null
+        }
+      }
+  return labels.takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 

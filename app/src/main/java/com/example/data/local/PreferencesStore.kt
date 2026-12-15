@@ -30,6 +30,7 @@ class PreferencesStore(private val context: Context) {
     val POLLING_INTERVAL_SEC = intPreferencesKey("polling_interval_sec")
     val LAST_CATALOG_SYNC_MS = longPreferencesKey("last_catalog_sync_ms")
     val AUTO_ENRICH_ONLINE = booleanPreferencesKey("auto_enrich_online")
+    val BUNDLED_CATALOG_VERSION = intPreferencesKey("bundled_catalog_version")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
     val DISCORD_APP_ID = stringPreferencesKey("discord_app_id")
@@ -97,6 +98,14 @@ class PreferencesStore(private val context: Context) {
 
   suspend fun setAutoEnrichWhenOnline(enabled: Boolean) {
     context.dataStore.edit { prefs -> prefs[Keys.AUTO_ENRICH_ONLINE] = enabled }
+  }
+
+  /** One-shot guard so the bundled catalogue is seeded into the database only once. */
+  suspend fun bundledCatalogSeedVersion(): Int =
+      context.dataStore.data.first()[Keys.BUNDLED_CATALOG_VERSION] ?: 0
+
+  suspend fun setBundledCatalogSeedVersion(version: Int) {
+    context.dataStore.edit { prefs -> prefs[Keys.BUNDLED_CATALOG_VERSION] = version }
   }
 
   val discordFlow: Flow<DiscordSettings> =

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TitleCorrections
 import com.example.data.TitleIgdbPins
+import com.example.data.TitleMetadata
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,5 +54,22 @@ class CatalogRegistryAssetsTest {
     assertEquals("Group S Challenge", names["43430005"])
     assertEquals("Black Stone: Magic & Steel", names["58490004"])
     assertEquals("The Fairly OddParents: Breakin' Da Rules", names["54510020"])
+  }
+
+  @Test
+  fun `bundled title metadata ships for the whole library`() {
+    val metadata = TitleMetadata.parse(assetLines("title_metadata.tsv"))
+
+    assertEquals(7150, metadata.size)
+    // Every row keeps a name + platform even when IGDB had no match.
+    val og = metadata["4E4D0003"]!!
+    assertEquals("11", og.platform)
+    assertTrue(og.title.isNotBlank())
+    // A resolved title carries the full IGDB field set.
+    val resolved = metadata["315A07D1"]!!
+    assertEquals("NBA 2K16", resolved.title)
+    assertEquals("Visual Concepts", resolved.developer)
+    assertTrue(resolved.igdbUrl!!.startsWith("https://www.igdb.com/games/"))
+    assertTrue(resolved.coverUrl!!.startsWith("https://images.igdb.com/"))
   }
 }

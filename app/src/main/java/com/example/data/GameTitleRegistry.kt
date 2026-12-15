@@ -22,6 +22,8 @@ object GameTitleRegistry {
     if (id.length != 8 || !id.all { it in '0'..'9' || it in 'A'..'F' }) return null
     // Curated, IGDB-fact-checked corrections win over the raw bundled list.
     TitleCorrections.nameFor(context, id)?.let { return it }
+    // The pre-resolved metadata asset carries the full North-America retail name.
+    TitleMetadata.forTitle(context, id)?.title?.takeIf { it.isNotBlank() }?.let { return it }
     GameTitleNormalizer.stripJunkTags(OgTitleRegistry.nameFor(context, id))?.let { return it }
     val map = byId360 ?: load360(context).also { byId360 = it }
     return GameTitleNormalizer.stripJunkTags(map[id])

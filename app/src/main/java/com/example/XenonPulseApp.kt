@@ -33,6 +33,9 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
     val imageLoader = coil.Coil.imageLoader(this)
     container = AppContainer(this, imageLoader)
     appScope.launch { container.gameCatalogRepository.ensureSystemTitlesSeeded() }
+    // Pre-populate the whole bundled library (every Xbox/360/XBLA title id) so the catalogue shows
+    // full information offline; guarded by a preference so it only runs once.
+    appScope.launch { container.gameCatalogRepository.ensureBundledCatalogSeeded() }
     appScope.launch {
       // Never let a settings collector take the app down: the native library may not be
       // loaded yet at Application.onCreate time.

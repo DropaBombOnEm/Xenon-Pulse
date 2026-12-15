@@ -575,6 +575,7 @@ private fun GameHeroCard(
               sourceTag = game?.sourceTag.orEmpty(),
               iconSize = 40.dp,
               isXeFuActive = poll.isXeFuActive,
+              titleId = game?.titleId,
           )
         }
 

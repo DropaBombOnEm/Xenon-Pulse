@@ -55,20 +55,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.TitleMetadata
 import com.example.data.local.GameMetadataEntity
 import com.example.model.CatalogSyncProgress
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
+import com.example.ui.components.BundledFacts
 import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.MetadataTable
@@ -511,6 +515,7 @@ private fun GameDetailSheetContent(
           platform = game.resolvedPlatform(),
           sourceTag = game.sourceTag,
           isXeFuActive = game.isBackwardsCompatOg,
+          titleId = game.titleId,
       )
     }
 
@@ -591,6 +596,14 @@ private fun GameDetailSheetContent(
         "IGDB Rating" to
             game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
     )
+
+    // The bundled asset carries IGDB's fuller record (ratings, age rating, engine, series,
+    // multiplayer, release dates, similar games, screenshots, videos) - shown offline.
+    val bundleContext = LocalContext.current
+    val bundled = remember(game.titleId) { TitleMetadata.forTitle(bundleContext, game.titleId) }
+    if (bundled != null) {
+      BundledFacts(bundled)
+    }
 
     val offerFetch =
         game.resolvedPlatform().isIgdbEligible &&

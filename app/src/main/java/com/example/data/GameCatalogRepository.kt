@@ -28,6 +28,9 @@ import kotlinx.coroutines.withContext
 
 private const val IDLE_TITLE_ID = "00000000"
 
+/** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
+private const val BUNDLED_SEED_VERSION = 2
+
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =
     XbdmClient.normalizeTitleId(rawTitleId) == IDLE_TITLE_ID
@@ -84,6 +87,59 @@ class GameCatalogRepository(
     for (entry in SystemTitleRegistry.systemEntries) {
       gameDao.upsert(entry)
     }
+  }
+
+  /**
+   * Seeds the bundled IGDB metadata (every Xbox / Xbox 360 / XBLA title id) into the catalogue so
+   * full information is available offline, with no IGDB credentials and no waiting. A version marker
+   * means a newer asset replaces the previously seeded rows instead of leaving them stale.
+   */
+  suspend fun ensureBundledCatalogSeeded() {
+    if (preferencesStore.bundledCatalogSeedVersion() >= BUNDLED_SEED_VERSION) return
+    val bundled = TitleMetadata.all(context)
+    if (bundled.isEmpty()) return
+    // Keep "found on the console" markers: the bundle replaces the row but not that fact.
+    val installed = gameDao.getInstalledTitleIds().toHashSet()
+    gameDao.deleteBundledRows()
+    val toInsert = bundled.map { (id, info) -> info.toCatalogEntity(id, installed.contains(id)) }
+    toInsert.chunked(400).forEach { gameDao.upsertAll(it) }
+    preferencesStore.setBundledCatalogSeedVersion(BUNDLED_SEED_VERSION)
+    Log.d("Catalog", "seeded ${toInsert.size} bundled titles (v$BUNDLED_SEED_VERSION)")
+  }
+
+  private fun BundledGameInfo.toCatalogEntity(
+      titleId: String,
+      installed: Boolean = false,
+  ): GameMetadataEntity {
+    val resolvedPlatform =
+        when {
+          titleId.startsWith("5841") -> GamePlatform.XBLA
+          platform == "11" -> GamePlatform.OG_XBOX
+          else -> GamePlatform.XBOX_360
+        }
+    return GameMetadataEntity(
+        titleId = titleId,
+        title = title,
+        platform = resolvedPlatform.name,
+        developer = developer,
+        publisher = publisher,
+        releaseDate = releaseDate,
+        genres = genres,
+        themes = themes,
+        gameModes = gameModes,
+        playerPerspectives = playerPerspectives,
+        platforms = platforms,
+        keywords = keywords,
+        alternateTitles = alternateTitles,
+        storyline = storyline,
+        igdbRating = rating,
+        boxartUrl = coverUrl,
+        igdbUrl = igdbUrl,
+        shortDescription = synopsis,
+        isDetailsCached = true,
+        installedOnConsole = installed,
+        sourceTag = "BUNDLED",
+    )
   }
 
   fun observeGames(query: String, platformFilter: GamePlatform?): Flow<List<GameMetadataEntity>> =
@@ -190,6 +246,35 @@ class GameCatalogRepository(
       entity: GameMetadataEntity,
       allowOnline: Boolean,
   ): GameMetadataEntity {
+    // The bundled asset already carries the full IGDB data for every Xbox title id: seed from it so
+    // information is instant and offline, and no IGDB credentials are needed.
+    TitleMetadata.forTitle(context, entity.titleId)?.let { info ->
+      if (entity.isDetailsCached && entity.igdbUrl != null && entity.platforms.isNotBlank()) {
+        return entity
+      }
+      val seeded =
+          entity.copy(
+              title = info.title.ifBlank { entity.title },
+              developer = info.developer ?: entity.developer,
+              publisher = info.publisher ?: entity.publisher,
+              releaseDate = info.releaseDate ?: entity.releaseDate,
+              genres = info.genres.ifBlank { entity.genres },
+              themes = info.themes.ifBlank { entity.themes },
+              gameModes = info.gameModes.ifBlank { entity.gameModes },
+              playerPerspectives = info.playerPerspectives.ifBlank { entity.playerPerspectives },
+              platforms = info.platforms.ifBlank { entity.platforms },
+              keywords = info.keywords.ifBlank { entity.keywords },
+              alternateTitles = info.alternateTitles.ifBlank { entity.alternateTitles },
+              storyline = info.storyline ?: entity.storyline,
+              igdbRating = info.rating ?: entity.igdbRating,
+              boxartUrl = info.coverUrl ?: entity.boxartUrl,
+              igdbUrl = info.igdbUrl ?: entity.igdbUrl,
+              shortDescription = info.synopsis ?: entity.shortDescription,
+              isDetailsCached = true,
+          )
+      gameDao.upsert(seeded)
+      return seeded
+    }
     if (!allowOnline) return entity
     val platform = entity.resolvedPlatform()
     if (platform !in IGDB_PLATFORMS) return entity

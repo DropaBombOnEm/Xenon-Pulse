@@ -102,4 +102,16 @@ interface GameCatalogDao {
 
   @Query("SELECT * FROM games ORDER BY title ASC")
   suspend fun getAll(): List<GameMetadataEntity>
+
+  /** Just the ids: cheap enough to run before seeding the bundled catalogue. */
+  @Query("SELECT titleId FROM games")
+  suspend fun getAllTitleIds(): List<String>
+
+  /** Drops the previously seeded bundled rows so a newer asset can replace them wholesale. */
+  @Query("DELETE FROM games WHERE sourceTag = 'BUNDLED'")
+  suspend fun deleteBundledRows()
+
+  /** Titles found on the console during "Index Console"; preserved across a bundled re-seed. */
+  @Query("SELECT titleId FROM games WHERE installedOnConsole = 1")
+  suspend fun getInstalledTitleIds(): List<String>
 }

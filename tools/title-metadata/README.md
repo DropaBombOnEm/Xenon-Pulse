@@ -1,0 +1,28 @@
+# Bundled title metadata pipeline
+
+Generates `app/src/main/assets/title_metadata.tsv` — the pre-resolved IGDB information for every
+Xbox / Xbox 360 / XBLA title id the app knows about (the bundled `xbox_original_titles.tsv` and
+`xbox360_titles.csv`, plus the x360db catalogue). The app reads it as its primary metadata source,
+so the catalogue is fully populated offline, without IGDB credentials.
+
+Run in order (Python 3, no third-party packages):
+
+```
+python build_index.py     # Phase 1: title_index.tsv   (titleId -> platform, name, catalogue fields)
+python resolve_batch.py   # Phase 2a: resolved.tsv     (fast batched exact-name pass)
+python resolve_igdb.py    # Phase 2b: resolved.tsv     (per-title fuzzy pass; resumable)
+python build_asset.py     # Phase 4: writes app/src/main/assets/title_metadata.tsv
+python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>.jpg (~10 KB each)
+```
+
+- `resolve_igdb.py` is rate-limited to the IGDB free tier (4 requests/second) and resumable: it
+  skips ids already present in `resolved.tsv`, so it can be re-run after an interruption. Progress
+  lands in `progress.txt`; anything weak, unmatched or errored lands in `resolution_log.tsv`.
+- Pass a number as the first argument to resolve only that many rows (a smoke test).
+- Curated overrides win everywhere:
+  - `app/src/main/assets/title_corrections.tsv` — hand-checked display names.
+  - `app/src/main/assets/title_igdb_pins.tsv` — hand-picked IGDB ids (skip the name search).
+- `build_asset.py` only accepts matches at or above `CONF_MIN`; everything else keeps the catalogue
+  data (x360db developer/publisher/date/genre/boxart or the bundled name).
+
+The IGDB client credentials used here are the same free application as the app's Settings screen.
