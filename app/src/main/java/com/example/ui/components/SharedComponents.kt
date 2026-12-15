@@ -1,7 +1,15 @@
 package com.example.ui.components
 
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.os.Build
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,6 +76,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +91,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,10 +105,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BundledGameInfo
 import com.example.data.CoverStore
+import com.example.data.VideoLinks
 import com.example.data.local.ConsoleProfileEntity
 import com.example.model.ConnectionStatus
 import com.example.model.DiscoveredConsole
@@ -104,6 +121,12 @@ import com.example.model.GamePlatform
 import com.example.model.ProtocolMode
 import com.example.network.ScanProgress
 import com.example.ui.theme.MonoFontFamily
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.FullscreenListener
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
+import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.launch
 
 @Composable
@@ -392,9 +415,9 @@ fun LanScanDialog(
             Text(
                 text =
                     if (scanProgress.isFinished) {
-                      "Scanned ${scanProgress.subnetPrefix}.1–254 • Found ${scanProgress.discovered.size} console(s)"
+                      "Scanned ${scanProgress.subnetPrefix}.1â€“254 â€¢ Found ${scanProgress.discovered.size} console(s)"
                     } else {
-                      "Scanning ${scanProgress.subnetPrefix}.* (${scanProgress.scannedHosts}/${scanProgress.totalHosts})…"
+                      "Scanning ${scanProgress.subnetPrefix}.* (${scanProgress.scannedHosts}/${scanProgress.totalHosts})â€¦"
                     },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -442,7 +465,7 @@ fun LanScanDialog(
                           if (console.hasXbdm) add("XBDM :${console.xbdmPort}")
                         }
                         Text(
-                            text = protocols.joinToString(" • "),
+                            text = protocols.joinToString(" â€¢ "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -1115,7 +1138,7 @@ fun VideoStrip(videoIds: List<String>, onPlay: (String) -> Unit, modifier: Modif
                   .clickable { onPlay(id) }
       ) {
         AsyncImage(
-            model = "https://img.youtube.com/vi/$id/hqdefault.jpg",
+            model = VideoLinks.thumbnailUrl(id),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -1132,34 +1155,179 @@ fun VideoStrip(videoIds: List<String>, onPlay: (String) -> Unit, modifier: Modif
 }
 
 /**
- * Streams the video through YouTube's embed player. Playback is user-initiated (no autoplay) and
- * nothing is downloaded - the WebView loads the embed URL and YouTube serves it.
+ * Streams the video through YouTube's embedded player, hosted by the `android-youtube-player`
+ * library (see [VideoLinks] for why a library and not a hand-rolled WebView). Playback is
+ * user-initiated - the video is cued, not played - and nothing is downloaded: the WebView plays
+ * what YouTube serves.
  */
 @Composable
 fun VideoPlayerDialog(videoId: String, onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var isFullscreen by remember { mutableStateOf(false) }
+  var message by remember { mutableStateOf<String?>(null) }
+  var fullscreenView by remember { mutableStateOf<View?>(null) }
+  var exitFullscreen by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+  val player =
+      remember(videoId) {
+        YouTubePlayerView(context).apply {
+          // Options are supplied below, so automatic initialization has to be off.
+          enableAutomaticInitialization = false
+          addFullscreenListener(
+              object : FullscreenListener {
+                override fun onEnterFullscreen(view: View, exit: () -> Unit) {
+                  fullscreenView = view
+                  exitFullscreen = exit
+                  isFullscreen = true
+                }
+
+                override fun onExitFullscreen() {
+                  fullscreenView = null
+                  exitFullscreen = null
+                  isFullscreen = false
+                }
+              }
+          )
+        }
+      }
+
+  LaunchedEffect(player, videoId) {
+    player.initialize(
+        object : AbstractYouTubePlayerListener() {
+          override fun onReady(youTubePlayer: YouTubePlayer) {
+            // Cue, don't play: the video waits for the play button.
+            youTubePlayer.cueVideo(videoId, 0f)
+          }
+
+          override fun onStateChange(
+              youTubePlayer: YouTubePlayer,
+              state: PlayerConstants.PlayerState,
+          ) {
+            Log.d(VIDEO_TAG, "state: $state")
+          }
+
+          override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
+            Log.w(VIDEO_TAG, "error: $error")
+            message = VideoLinks.describeError(error)
+          }
+        },
+        // controls(0): use the library's native control bar instead of the web player's own UI, so
+        // there is no zoom/"fill the screen" control to crop the video or shove the controls off the
+        // edge. autoplay(0) keeps it paused; the library adds the origin identity YouTube requires.
+        IFramePlayerOptions.Builder(context).controls(0).autoplay(0).rel(0).build(),
+    )
+  }
+  DisposableEffect(player) {
+    lifecycleOwner.lifecycle.addObserver(player)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(player)
+      player.release()
+    }
+  }
+
+  // Fullscreen is an immersive window, and it rotates with it.
+  LaunchedEffect(isFullscreen) {
+    context.findActivity()?.requestedOrientation =
+        if (isFullscreen) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+  }
+
   Dialog(
-      onDismissRequest = onDismiss,
+      onDismissRequest = { if (isFullscreen) exitFullscreen?.invoke() else onDismiss() },
       properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
+    // Pin the cut-out mode while fullscreen: the fullscreen video surface does not inherit the
+    // WebView's cut-out handling, so under the default mode the video ends up under the notch.
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    LaunchedEffect(isFullscreen, dialogWindow) {
+      val window = dialogWindow ?: return@LaunchedEffect
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val attributes = window.attributes
+        attributes.layoutInDisplayCutoutMode =
+            if (isFullscreen) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        window.attributes = attributes
+      }
+      WindowCompat.setDecorFitsSystemWindows(window, !isFullscreen)
+      val bars = WindowInsetsControllerCompat(window, window.decorView)
+      bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      if (isFullscreen) {
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+      } else {
+        bars.show(WindowInsetsCompat.Type.systemBars())
+      }
+    }
     Column(
-        modifier = Modifier.fillMaxWidth().background(Color.Black).padding(8.dp),
+        // No background while fullscreen: the player's video surface is composited below this
+        // window, so painting black here would hide it. The video fills the safe area anyway.
+        modifier =
+            if (isFullscreen) {
+              Modifier.fillMaxSize()
+            } else {
+              Modifier.fillMaxWidth().background(Color.Black).padding(8.dp)
+            },
         horizontalAlignment = Alignment.End,
     ) {
-      Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-        AndroidView(
-            factory = { context ->
-              WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = true
-                webViewClient = WebViewClient()
-                loadUrl("https://www.youtube.com/embed/$videoId?playsinline=1")
+      Box(
+          modifier =
+              if (isFullscreen) {
+                Modifier.fillMaxSize()
+              } else {
+                // Cap the height so the buttons stay reachable when the phone is held sideways.
+                Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(16f / 9f)
               }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+      ) {
+        // One long-lived Android view: the library owns the WebView, the IFrame API and the playback
+        // state, so this composable only decides how big the box is.
+        AndroidView(factory = { player }, modifier = Modifier.fillMaxSize())
+        fullscreenView?.let { view ->
+          // The library hands over the surface to show while fullscreen; the player view stays
+          // attached (the library hides it) so playback carries on.
+          AndroidView(
+              factory = { ctx ->
+                FrameLayout(ctx).apply {
+                  (view.parent as? ViewGroup)?.removeView(view)
+                  addView(view)
+                }
+              },
+              modifier = Modifier.fillMaxSize(),
+          )
+        }
+        if (isFullscreen) {
+          TextButton(
+              onClick = { exitFullscreen?.invoke() },
+              modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+          ) {
+            Text("Exit fullscreen", color = Color.White)
+          }
+        }
       }
-      TextButton(onClick = onDismiss) { Text("Close", color = Color.White) }
+      if (!isFullscreen) {
+        message?.let { text ->
+          Text(
+              text = text,
+              color = Color.White,
+              style = MaterialTheme.typography.bodySmall,
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+          )
+        }
+        TextButton(onClick = onDismiss) { Text("Close", color = Color.White) }
+      }
     }
   }
 }
+
+/** The dialog's context is a theme wrapper, so walk the chain to reach the activity. */
+private fun Context.findActivity(): Activity? {
+  var candidate: Context? = this
+  while (candidate is ContextWrapper) {
+    if (candidate is Activity) return candidate
+    candidate = candidate.baseContext
+  }
+  return null
+}
+
+/** Log tag for the YouTube player. */
+private const val VIDEO_TAG = "VideoPlayer"
 

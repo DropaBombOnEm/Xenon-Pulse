@@ -56,8 +56,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Monitors a LAN Xbox console and keeps its rich presence up to date." />
         </service>
+        <!-- configChanges: the video player rotates to landscape for fullscreen. Without this the
+             activity would be recreated, dropping the open detail sheet and rebuilding the WebView. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication">

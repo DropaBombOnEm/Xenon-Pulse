@@ -116,6 +116,14 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  // Wraps Google's IFrame Player API in a WebView: handles the client identity YouTube's terms
+  // require (origin = https://<application id>), the player lifecycle and fullscreen hand-off.
+  // The library asks for lifecycle 2.9.4, which drags the whole Compose set past the BOM's 1.7.0 and
+  // kills the app at runtime (NoSuchMethodError in FlowRow). The app already ships lifecycle 2.8.7,
+  // so take the library's API surface without its version bump.
+  implementation(libs.android.youtube.player.core) {
+    exclude(group = "androidx.lifecycle", module = "lifecycle-runtime-ktx")
+  }
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
