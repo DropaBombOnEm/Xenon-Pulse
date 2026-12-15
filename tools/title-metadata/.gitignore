@@ -7,3 +7,4 @@ run2.log
 batch.log
 details.log
 covers.log
+__pycache__/
