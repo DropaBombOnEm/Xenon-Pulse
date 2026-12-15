@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -11,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,11 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -47,6 +55,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +90,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BundledGameInfo
@@ -91,6 +104,7 @@ import com.example.model.GamePlatform
 import com.example.model.ProtocolMode
 import com.example.network.ScanProgress
 import com.example.ui.theme.MonoFontFamily
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlatformBadge(
@@ -688,12 +702,66 @@ private fun platformArtRes(platform: GamePlatform): Int? =
     }
 
 /**
- * Zebra-striped key/value row. The value is a muted tone and right-aligned; the label is bright and
- * leading, so long values wrap without colliding with the key.
+ * One row of the metadata table. Rows that carry nothing are dropped *before* the stripe index is
+ * assigned, so a missing IGDB field never flips the alternation for every row after it.
+ */
+sealed interface MetaRow {
+  val label: String
+
+  fun hasContent(): Boolean
+
+  data class Text(override val label: String, val value: String?) : MetaRow {
+    override fun hasContent() = !value.isNullOrBlank()
+  }
+
+  /** Several values, one per line (Similar Games, Also Known As). */
+  data class Lines(override val label: String, val lines: List<String>) : MetaRow {
+    override fun hasContent() = lines.isNotEmpty()
+  }
+
+  /** The ESRB row: rating code, its wording, and the badge when one ships with the app. */
+  data class Esrb(
+      override val label: String,
+      val code: String,
+      val detail: String,
+      val badge: Int?,
+  ) : MetaRow {
+    override fun hasContent() = code.isNotBlank()
+  }
+
+  /** `name to value` pairs, one per line (per-console release dates). */
+  data class Pairs(override val label: String, val entries: List<Pair<String, String>>) : MetaRow {
+    override fun hasContent() = entries.isNotEmpty()
+  }
+}
+
+/**
+ * Zebra-striped metadata rows. One call renders the whole list, so the striping runs continuously
+ * instead of restarting whenever a second table is appended.
  */
 @Composable
-private fun MetadataRow(label: String, value: String?, striped: Boolean) {
-  if (value.isNullOrBlank()) return
+fun MetadataTable(rows: List<MetaRow>) {
+  var stripe = 0
+  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    for (row in rows) {
+      if (!row.hasContent()) continue
+      MetadataRow(row, striped = stripe % 2 == 1)
+      stripe++
+    }
+  }
+}
+
+@Composable
+fun MetadataTable(vararg rows: Pair<String, String?>) {
+  MetadataTable(rows.map { MetaRow.Text(it.first, it.second) })
+}
+
+/**
+ * Zebra-striped key/value row. The key is bright and leading; the value is muted and trailing, so
+ * long values wrap without colliding with the key.
+ */
+@Composable
+private fun MetadataRow(row: MetaRow, striped: Boolean) {
   Row(
       modifier =
           Modifier.fillMaxWidth()
@@ -707,32 +775,89 @@ private fun MetadataRow(label: String, value: String?, striped: Boolean) {
       verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
-        text = label,
+        text = row.label,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
     )
     Spacer(modifier = Modifier.width(12.dp))
-    Text(
-        text = value,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.End,
-        modifier = Modifier.weight(1f, fill = false),
-    )
-  }
-}
-
-/**
- * Zebra-striped key/value table. Blank values are dropped *before* the stripe index is assigned, so
- * a missing IGDB field (keywords, alt titles) does not flip the alternation for every row after it.
- */
-@Composable
-fun MetadataTable(vararg rows: Pair<String, String?>) {
-  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    rows
-        .filter { !it.second.isNullOrBlank() }
-        .forEachIndexed { index, row -> MetadataRow(row.first, row.second, striped = index % 2 == 1) }
+    when (row) {
+      is MetaRow.Text ->
+          Text(
+              text = row.value.orEmpty(),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.End,
+              modifier = Modifier.weight(1f, fill = false),
+          )
+      is MetaRow.Lines ->
+          Column(
+              horizontalAlignment = Alignment.End,
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+              modifier = Modifier.weight(1f),
+          ) {
+            row.lines.forEach { line ->
+              Text(
+                  text = line,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.End,
+              )
+            }
+          }
+      is MetaRow.Esrb ->
+          Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+          ) {
+            row.badge?.let { badgeRes ->
+              Image(
+                  painter = painterResource(id = badgeRes),
+                  contentDescription = null,
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier.height(38.dp).width(26.dp),
+              )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+              Text(
+                  text = row.code,
+                  style = MaterialTheme.typography.bodySmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+              )
+              if (row.detail.isNotBlank()) {
+                Text(
+                    text = row.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+      is MetaRow.Pairs ->
+          Column(
+              horizontalAlignment = Alignment.End,
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+              modifier = Modifier.weight(1f),
+          ) {
+            row.entries.forEach { (name, value) ->
+              Row {
+                Text(
+                    text = "$name:",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+    }
   }
 }
 
@@ -762,66 +887,104 @@ fun TextBlock(title: String, body: String) {
  * Everything here is already on disk - nothing is fetched when the card is opened.
  */
 @Composable
-fun BundledFacts(info: BundledGameInfo, modifier: Modifier = Modifier) {
-  val rows =
-      buildList<Pair<String, String?>> {
-            info.totalRating?.let {
-              add(
-                  "Community rating" to
-                      String.format(
-                          java.util.Locale.US,
-                          "%.1f / 100 (%d ratings)",
-                          it,
-                          info.totalRatingCount ?: 0,
-                      )
-              )
-            }
-            info.aggregatedRating?.let {
-              add("Critic rating" to String.format(java.util.Locale.US, "%.1f / 100", it))
-            }
-            info.ageRatingLabel?.let { add("Age rating" to it) }
-            info.engine?.let { add("Engine" to it) }
-            (info.collection ?: info.franchise)?.let { add("Series" to it) }
-            humanizeMultiplayer(info.multiplayer)?.let { add("Multiplayer" to it) }
-            info.releaseDates
-                .takeIf { it.isNotEmpty() }
-                ?.let { dates ->
-                  add("Release dates" to dates.joinToString(" · ") { it.replace('|', ' ').trim() })
-                }
-            info.similarGames.takeIf { it.isNotEmpty() }?.let {
-              add("Similar games" to it.joinToString(", "))
-            }
-          }
-  if (rows.isNotEmpty()) MetadataTable(*rows.toTypedArray())
-
-  if (info.screenshotUrls.isNotEmpty()) {
-    Text(
-        text = "Screenshots (IGDB)",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      info.screenshotUrls.take(12).forEach { url ->
-        AsyncImage(
-            model = url,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier.size(width = 176.dp, height = 99.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+/** Rating rows (Community, Critic, ESRB) shown near the top of the card. */
+fun ratingRows(info: BundledGameInfo): List<MetaRow> =
+    buildList {
+      info.totalRating?.let {
+        add(
+            MetaRow.Text(
+                "Community Rating",
+                String.format(
+                    java.util.Locale.US,
+                    "%.1f / 100 (%d ratings)",
+                    it,
+                    info.totalRatingCount ?: 0,
+                ),
+            )
         )
       }
+      info.aggregatedRating?.let {
+        add(MetaRow.Text("Critic Rating", String.format(java.util.Locale.US, "%.1f / 100", it)))
+      }
+      val esrb = info.esrbRating
+      val other = info.otherAgeRating
+      when {
+        esrb != null ->
+            add(
+                MetaRow.Esrb(
+                    label = "ESRB Rating",
+                    code = esrb.first,
+                    detail = esrb.second,
+                    badge = ESRB_BADGES[esrb.first.uppercase(java.util.Locale.US)],
+                )
+            )
+        other != null -> add(MetaRow.Text("${other.first} Rating", other.second))
+      }
+    }
+
+/**
+ * One row per console, earliest date first. Hidden unless the game shipped on two or more consoles
+ * with two or more distinct dates - a single console or a single shared date is already covered by
+ * the "Release Date" row.
+ */
+fun releaseDateRows(info: BundledGameInfo): List<MetaRow> {
+  val earliest = LinkedHashMap<String, Pair<String, Long>>()
+  for (entry in info.releaseDates) {
+    val parts = entry.split('|')
+    val console = parts.getOrNull(0)?.trim().orEmpty()
+    val date = parts.getOrNull(1)?.trim().orEmpty()
+    if (console.isEmpty() || date.isEmpty()) continue
+    val stamp = parseReleaseDate(date)
+    val current = earliest[console]
+    if (current == null || (stamp != 0L && (current.second == 0L || stamp < current.second))) {
+      earliest[console] = date to stamp
     }
   }
-
-  if (info.videoUrls.isNotEmpty()) {
-    MetadataTable("Videos" to info.videoUrls.take(4).joinToString("\n"))
-  }
+  if (earliest.size < 2) return emptyList()
+  val entries = earliest.map { it.key to it.value.first }
+  if (entries.map { it.second }.distinct().size < 2) return emptyList()
+  return listOf(MetaRow.Pairs("Release Dates", entries))
 }
+
+/** Multiplayer, series and engine - the extras between the plain fields and the platform lists. */
+fun extraRows(info: BundledGameInfo): List<MetaRow> =
+    listOfNotNull(
+        humanizeMultiplayer(info.multiplayer)?.let { MetaRow.Text("Multiplayer", it) },
+        (info.collection ?: info.franchise)?.let { MetaRow.Text("Series", it) },
+        info.engine?.let { MetaRow.Text("Engine", it) },
+    )
+
+/** Recommended titles, one per line. */
+fun similarRows(info: BundledGameInfo): List<MetaRow> =
+    info.similarGames.takeIf { it.isNotEmpty() }?.let { listOf(MetaRow.Lines("Similar Games", it)) }
+        ?: emptyList()
+
+/** IGDB dates arrive as "Nov 13, 2012", "Dec 1998" or a bare year. */
+private fun parseReleaseDate(text: String): Long {
+  for (pattern in listOf("MMM d, yyyy", "MMM yyyy", "yyyy")) {
+    val parsed =
+        runCatching {
+              java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                  .apply { isLenient = true }
+                  .parse(text)
+            }
+            .getOrNull()
+    if (parsed != null) return parsed.time
+  }
+  return 0L
+}
+
+/** ESRB code -> the badge that ships with the app. */
+private val ESRB_BADGES =
+    mapOf(
+        "EC" to R.drawable.esrb_ec,
+        "E" to R.drawable.esrb_e,
+        "E10+" to R.drawable.esrb_e10_,
+        "T" to R.drawable.esrb_t,
+        "M" to R.drawable.esrb_m,
+        "AO" to R.drawable.esrb_ao,
+        "RP" to R.drawable.esrb_rp,
+    )
 
 /** IGDB stores multiplayer as `key=value` pairs; turn the interesting ones into words. */
 private fun humanizeMultiplayer(raw: String?): String? {
@@ -844,5 +1007,159 @@ private fun humanizeMultiplayer(raw: String?): String? {
         }
       }
   return labels.takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
+
+
+/** Small section caption used above the screenshot and video strips. */
+@Composable
+fun SectionLabel(text: String) {
+  Text(
+      text = text,
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.primary,
+  )
+}
+
+/** Screenshot thumbnails; tapping one opens the fullscreen viewer at that shot. */
+@Composable
+fun ScreenshotStrip(urls: List<String>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+  if (urls.isEmpty()) return
+  SectionLabel("Screenshots")
+  Row(
+      modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    urls.take(12).forEachIndexed { index, url ->
+      AsyncImage(
+          model = url,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier =
+              Modifier.size(width = 176.dp, height = 99.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                  .clickable { onOpen(index) },
+      )
+    }
+  }
+}
+
+/** Fullscreen slideshow: swipe or use the arrows; the counter reads `3/4`. */
+@Composable
+fun ScreenshotViewer(urls: List<String>, startIndex: Int, onDismiss: () -> Unit) {
+  if (urls.isEmpty()) return
+  Dialog(
+      onDismissRequest = onDismiss,
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    val pagerState =
+        rememberPagerState(initialPage = startIndex.coerceIn(0, urls.lastIndex)) { urls.size }
+    val scope = rememberCoroutineScope()
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+      HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+        AsyncImage(
+            model = urls[page],
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 64.dp),
+        )
+      }
+      Text(
+          text = "${pagerState.currentPage + 1}/${urls.size}",
+          style = MaterialTheme.typography.titleMedium,
+          color = Color.White,
+          modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp),
+      )
+      IconButton(
+          onClick = onDismiss,
+          modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+      ) {
+        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White)
+      }
+      if (pagerState.currentPage > 0) {
+        FilledTonalIconButton(
+            onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+            modifier = Modifier.align(Alignment.CenterStart).padding(8.dp),
+        ) {
+          Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous")
+        }
+      }
+      if (pagerState.currentPage < urls.lastIndex) {
+        FilledTonalIconButton(
+            onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+            modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp),
+        ) {
+          Icon(Icons.Outlined.ChevronRight, contentDescription = "Next")
+        }
+      }
+    }
+  }
+}
+
+
+/** Video thumbnails; tapping one streams it in-app (nothing is downloaded). */
+@Composable
+fun VideoStrip(videoIds: List<String>, onPlay: (String) -> Unit, modifier: Modifier = Modifier) {
+  if (videoIds.isEmpty()) return
+  SectionLabel("Videos")
+  Row(
+      modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    videoIds.take(6).forEach { id ->
+      Box(
+          modifier =
+              Modifier.size(width = 176.dp, height = 99.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                  .clickable { onPlay(id) }
+      ) {
+        AsyncImage(
+            model = "https://img.youtube.com/vi/$id/hqdefault.jpg",
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Icon(
+            imageVector = Icons.Outlined.PlayCircle,
+            contentDescription = "Play",
+            tint = Color.White,
+            modifier = Modifier.align(Alignment.Center).size(44.dp),
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Streams the video through YouTube's embed player. Playback is user-initiated (no autoplay) and
+ * nothing is downloaded - the WebView loads the embed URL and YouTube serves it.
+ */
+@Composable
+fun VideoPlayerDialog(videoId: String, onDismiss: () -> Unit) {
+  Dialog(
+      onDismissRequest = onDismiss,
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Column(
+        modifier = Modifier.fillMaxWidth().background(Color.Black).padding(8.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+      Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        AndroidView(
+            factory = { context ->
+              WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                webViewClient = WebViewClient()
+                loadUrl("https://www.youtube.com/embed/$videoId?playsinline=1")
+              }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+      }
+      TextButton(onClick = onDismiss) { Text("Close", color = Color.White) }
+    }
+  }
 }
 

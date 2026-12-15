@@ -67,12 +67,42 @@ data class BundledGameInfo(
   val videoThumbs: List<String>
     get() = videos.map { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
 
-  /** The first age rating as a readable label, e.g. `ESRB M`. */
-  val ageRatingLabel: String?
-    get() =
-        ageRatings.firstOrNull()?.split('|')?.takeIf { it.size >= 2 && it[1].isNotBlank() }
-            ?.let { "${it[0]} ${it[1]}".trim() }
+  /**
+   * The ESRB entry for this title as `code to name` (e.g. `"M" to "Mature 17+"`), or null when IGDB
+   * has no ESRB rating for it. IGDB lists every board (ACB, CERO, PEGI…) so the ESRB member is picked
+   * explicitly rather than taking whichever came first.
+   */
+  val esrbRating: Pair<String, String>?
+    get() {
+      val entry = ageRatings.firstOrNull { it.startsWith("ESRB|") } ?: return null
+      val code = entry.split('|').getOrNull(1)?.trim().orEmpty()
+      if (code.isEmpty()) return null
+      return code to (ESRB_NAMES[code.uppercase(Locale.US)] ?: "")
+    }
+
+  /** Fallback for titles IGDB only rates with another board: `board to code` (e.g. `PEGI to 18`). */
+  val otherAgeRating: Pair<String, String>?
+    get() {
+      val entry = ageRatings.firstOrNull { !it.startsWith("ESRB|") } ?: return null
+      val parts = entry.split('|')
+      val board = parts.getOrNull(0)?.trim().orEmpty()
+      val code = parts.getOrNull(1)?.trim().orEmpty()
+      return if (board.isEmpty() || code.isEmpty()) null else board to code
+    }
 }
+
+/** ESRB codes as IGDB spells them -> the board's own wording (the badges mirror the same codes). */
+private val ESRB_NAMES =
+    mapOf(
+        "EC" to "Early Childhood",
+        "E" to "Everyone",
+        "E10+" to "Everyone 10+",
+        "T" to "Teen",
+        "M" to "Mature 17+",
+        "AO" to "Adults Only 18+",
+        "RP" to "Rating Pending",
+        "RP-LM" to "Rating Pending - Likely Mature",
+    )
 
 /**
  * Loads the bundled title metadata, keyed by title id. Parsed once and cached for the process, so

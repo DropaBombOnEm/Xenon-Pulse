@@ -55,6 +55,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +75,15 @@ import com.example.data.local.GameMetadataEntity
 import com.example.model.CatalogSyncProgress
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
-import com.example.ui.components.BundledFacts
+import com.example.ui.components.MetaRow
+import com.example.ui.components.ScreenshotStrip
+import com.example.ui.components.ScreenshotViewer
+import com.example.ui.components.VideoPlayerDialog
+import com.example.ui.components.VideoStrip
+import com.example.ui.components.extraRows
+import com.example.ui.components.ratingRows
+import com.example.ui.components.releaseDateRows
+import com.example.ui.components.similarRows
 import com.example.ui.components.GameCover
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.MetadataTable
@@ -582,28 +593,57 @@ private fun GameDetailSheetContent(
       TextBlock(title = "Story", body = storyline)
     }
 
-    MetadataTable(
-        "Developer" to game.developer,
-        "Publisher" to game.publisher,
-        "Release Date" to game.releaseDate,
-        "Genres" to game.genreList().joinToString(", ").ifBlank { null },
-        "Themes" to game.themes.ifBlank { null },
-        "Game Modes" to game.gameModes.ifBlank { null },
-        "Perspective" to game.playerPerspectives.ifBlank { null },
-        "Platforms" to game.platforms.ifBlank { null },
-        "Keywords" to game.keywords.ifBlank { null },
-        "Also known as" to game.alternateTitles.ifBlank { null },
-        "IGDB Rating" to
-            game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
-    )
-
-    // The bundled asset carries IGDB's fuller record (ratings, age rating, engine, series,
-    // multiplayer, release dates, similar games, screenshots, videos) - shown offline.
+    // The bundled asset carries IGDB's fuller record - ratings, ESRB, engine, series, multiplayer,
+    // per-console release dates, similar games, screenshots and videos - all shown offline.
     val bundleContext = LocalContext.current
     val bundled = remember(game.titleId) { TitleMetadata.forTitle(bundleContext, game.titleId) }
+    var viewerIndex by remember { mutableStateOf<Int?>(null) }
+    var playingVideo by remember { mutableStateOf<String?>(null) }
+
     if (bundled != null) {
-      BundledFacts(bundled)
+      ScreenshotStrip(urls = bundled.screenshotUrls, onOpen = { index -> viewerIndex = index })
+      VideoStrip(videoIds = bundled.videos, onPlay = { id -> playingVideo = id })
     }
+
+    val facts = bundled
+    MetadataTable(
+        buildList {
+          if (facts != null) addAll(ratingRows(facts))
+          add(MetaRow.Text("Developer", game.developer))
+          add(MetaRow.Text("Publisher", game.publisher))
+          add(MetaRow.Text("Release Date", game.releaseDate))
+          if (facts != null) addAll(releaseDateRows(facts))
+          add(MetaRow.Text("Genres", game.genreList().joinToString(", ").ifBlank { null }))
+          add(MetaRow.Text("Themes", game.themes.ifBlank { null }))
+          add(MetaRow.Text("Game Modes", game.gameModes.ifBlank { null }))
+          add(MetaRow.Text("Player Perspectives", game.playerPerspectives.ifBlank { null }))
+          if (facts != null) addAll(extraRows(facts))
+          add(MetaRow.Text("Platforms", game.platforms.ifBlank { null }))
+          add(MetaRow.Text("Keywords", game.keywords.ifBlank { null }))
+          add(
+              MetaRow.Lines(
+                  "Also Known As",
+                  game.alternateTitles.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+              )
+          )
+          if (facts != null) addAll(similarRows(facts))
+          // Older catalogue rows carry only the plain IGDB rating.
+          if (facts?.totalRating == null && facts?.aggregatedRating == null) {
+            add(
+                MetaRow.Text(
+                    "IGDB Rating",
+                    game.igdbRating?.let { String.format(java.util.Locale.US, "%.1f / 100", it) },
+                )
+            )
+          }
+        }
+    )
+
+    val shots = bundled?.screenshotUrls.orEmpty()
+    viewerIndex?.let { index ->
+      ScreenshotViewer(urls = shots, startIndex = index) { viewerIndex = null }
+    }
+    playingVideo?.let { id -> VideoPlayerDialog(videoId = id) { playingVideo = null } }
 
     val offerFetch =
         game.resolvedPlatform().isIgdbEligible &&
