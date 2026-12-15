@@ -7,4 +7,9 @@ run2.log
 batch.log
 details.log
 covers.log
+resolution_log.tsv
+retry_log.tsv
+retry_progress.txt
+retry_out.txt
+pipeline.log
 __pycache__/
