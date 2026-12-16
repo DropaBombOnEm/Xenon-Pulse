@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 private const val IDLE_TITLE_ID = "00000000"
 
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
-private const val BUNDLED_SEED_VERSION = 5
+private const val BUNDLED_SEED_VERSION = 8
 
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =

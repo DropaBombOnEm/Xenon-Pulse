@@ -169,8 +169,8 @@ def to_row(game, ratings=None):
         "multiplayer": multiplayer(game.get("multiplayer_modes")),
         "releaseDates": release_dates(game.get("release_dates")),
         "similarGames": " ; ".join(label(g) for g in (game.get("similar_games") or [])[:6]),
-        "synopsis": rig.clean(game.get("summary"), 500),
-        "storyline": rig.clean(game.get("storyline"), 700),
+        "synopsis": rig.clean(game.get("summary"), 6000),
+        "storyline": rig.clean(game.get("storyline"), 12000),
     }
 
 

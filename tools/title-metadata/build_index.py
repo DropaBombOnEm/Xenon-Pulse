@@ -152,6 +152,28 @@ def main():
             if len(cols) > 7:
                 index[tid]["alts"] = (cols[7] or "").strip()
 
+    # --- D:\\Downloads-D-Drive\\xbox360.json: cleaner 360 titles + a handful of missing ids.
+    extra360 = 0
+    x360_json = os.environ.get("XENON_XBOX360_JSON") or r"D:\Downloads-D-Drive\xbox360.json"
+    if os.path.exists(x360_json):
+        try:
+            with open(x360_json, encoding="utf-8") as handle:
+                for entry in json.load(handle):
+                    tid = (entry.get("TitleID") or "").strip().upper()
+                    title = (entry.get("Title") or "").strip()
+                    if not is_title_id(tid) or not title:
+                        continue
+                    if tid not in index or not index[tid]["name"]:
+                        put(tid, platform=12, name=strip_junk(title), source="x360json")
+                        extra360 += 1
+                    elif index[tid]["platform"] == "12":
+                        alts = {a.strip() for a in index[tid]["alts"].split(";")} if index[tid]["alts"] else set()
+                        if title != index[tid]["name"]:
+                            alts.add(title)
+                        index[tid]["alts"] = "; ".join(sorted(alts))
+        except Exception as error:
+            print("xbox360.json load failed:", error)
+
     # --- curated corrections win over every bundled spelling
     for cols in load_tsv(os.path.join(ASSETS, "title_corrections.tsv")):
         if len(cols) >= 2 and is_title_id(cols[0]) and cols[1]:
@@ -181,7 +203,7 @@ def main():
     print("total ids:", len(index))
     print("  with a name:", named)
     print("  og ids:", len(og_ids), "| mobcats-covered og ids:", mobcats_ids,
-          "| x360db ids:", len(x360_ids),
+          "| x360db ids:", len(x360_ids), "| x360json-only ids:", extra360,
           "| csv-only ids:", len(set(csv_names) - x360_ids))
     print("  og/x360db overlap:", len(og_ids & x360_ids))
     print("  curated pins carried:", len(pins))

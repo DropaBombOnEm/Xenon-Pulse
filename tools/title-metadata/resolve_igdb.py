@@ -46,6 +46,14 @@ def platform_ids(game):
     return [p.get("id") for p in (game.get("platforms") or []) if isinstance(p, dict)]
 
 
+def platform_ok(game, plat):
+    """A match must be for the requested console, unless IGDB carries no platform data at all
+    (an incomplete record - the only acceptable ambiguity). This stops a PC recomp/port from
+    winning a name match over the console original."""
+    ids = platform_ids(game)
+    return not ids or plat in ids
+
+
 def score_candidate(game, wanted, want_year):
     cand = game.get("name", "")
     a, b = normalize(cand), normalize(wanted)
@@ -105,7 +113,7 @@ def to_row(tid, game, confidence):
         "platforms": labels("platforms", 8), "keywords": labels("keywords", 8),
         "altTitles": labels("alternative_names", 3), "rating": game.get("rating") or "",
         "coverImageId": (game.get("cover") or {}).get("image_id") or "",
-        "synopsis": clean(game.get("summary"), 500), "storyline": clean(game.get("storyline"), 700),
+        "synopsis": clean(game.get("summary"), 6000), "storyline": clean(game.get("storyline"), 12000),
         "confidence": confidence,
     }
     req = urllib.request.Request(TOKEN_URL, method="POST", data=b"")
@@ -273,19 +281,19 @@ def main():
                 for probe in probes:
                     for variant in variants(probe):
                         pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
-                        games = [g for g in pool if plat in platform_ids(g)]
+                        games = [g for g in pool if platform_ok(g, plat)]
                         if games:
                             break
                     if games:
                         break
                 if not games:
-                    # The catalogue mis-platforms some entries (OG titles inside the 360 list and
-                    # vice versa), so a second, unfiltered pass is allowed to rescue them.
+                    # A second pass reaches entries IGDB lists under no platform at all. The
+                    # platform check still applies - a different console's release never counts.
                     for probe in probes[:2]:
                         for variant in variants(probe)[:2]:
                             pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
                             if pool:
-                                games = pool
+                                games = [g for g in pool if platform_ok(g, plat)]
                                 break
                         if games:
                             break

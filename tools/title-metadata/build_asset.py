@@ -211,9 +211,9 @@ def main():
                     for column in DETAIL_COLUMNS + ["synopsis", "storyline"]:
                         value = detail[DETAIL_SOURCE[column]]
                         if column == "synopsis":
-                            row["synopsis"] = row["synopsis"] or value
+                            row["synopsis"] = value or row["synopsis"]
                         elif column == "storyline":
-                            row["storyline"] = row["storyline"] or value
+                            row["storyline"] = value or row["storyline"]
                         else:
                             row[column] = value
             else:

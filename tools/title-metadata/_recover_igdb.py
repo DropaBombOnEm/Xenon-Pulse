@@ -53,6 +53,8 @@ def needles_from_names(names):
         add(name)                               # the full spelling ("Madden 2002")
         if len(words) >= 2:
             add(" ".join(words[:2]))            # head: "assassins creediv" hmm - last-2 more useful
+        if words and len(words[-1]) >= 4:
+            add(words[-1])                      # single distinctive word: "bots", "flag"
     if not out:
         for name in ordered[1:]:
             words = re.findall(r"[a-z0-9]+", name.lower())
@@ -60,7 +62,7 @@ def needles_from_names(names):
                 add(" ".join(words[-2:]))
             if out:
                 break
-    return out[:3]
+    return out[:4]
 
 
 def find(names, want_year):
@@ -79,7 +81,8 @@ def find(names, want_year):
             pool = call(body)
         except Exception:
             continue
-        pool = [g for g in pool if any(p in rig.platform_ids(g) for p in PLATFORMS)]
+        pool = [g for g in pool
+                if not rig.platform_ids(g) or any(p in rig.platform_ids(g) for p in PLATFORMS)]
         for game in pool:
             score = rig.score_names(game, names, want_year)
             if best is None or score > best[0]:

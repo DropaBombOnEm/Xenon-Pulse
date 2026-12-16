@@ -136,8 +136,10 @@ def probe(name, want_year, tok):
 def best_of(pool, names, want_year, plat):
     best = None
     for game in pool:
-        penalty = 0 if plat in rig.platform_ids(game) else 8
-        score = max((rig.score_candidate(game, n, want_year) for n in names), default=-20) - penalty
+        ids = rig.platform_ids(game)
+        if ids and plat not in ids:
+            continue           # different platform's release (e.g. a PC recomp) - never accept
+        score = max((rig.score_candidate(game, n, want_year) for n in names), default=-20)
         if score < SCORE_MIN and rig.known_name_hit(game, names):
             score = SCORE_MIN
         if best is None or score > best[0]:
