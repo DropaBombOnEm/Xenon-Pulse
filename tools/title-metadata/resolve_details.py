@@ -25,7 +25,7 @@ RESOLVED = os.path.join(ROOT, "resolved.tsv")
 BATCH = 40
 
 FIELDS = (
-    "fields name,slug,total_rating,total_rating_count,aggregated_rating,"
+    "fields name,slug,summary,storyline,total_rating,total_rating_count,aggregated_rating,"
     "aggregated_rating_count,rating,rating_count,category,game_type,status,hypes,follows,"
     "first_release_date,cover.image_id,genres.name,themes.name,game_modes.name,"
     "player_perspectives.name,platforms.name,keywords.name,alternative_names.name,"
@@ -43,7 +43,8 @@ FIELDS = (
 COLUMNS = ["igdbId", "name", "totalRating", "totalRatingCount", "aggregatedRating",
            "aggregatedRatingCount", "gameType", "status", "hypes", "follows",
            "coverImageId", "screenshots", "artworks", "videos", "websites", "ageRatings",
-           "collection", "franchise", "engine", "multiplayer", "releaseDates", "similarGames"]
+           "collection", "franchise", "engine", "multiplayer", "releaseDates", "similarGames",
+           "synopsis", "storyline"]
 
 AGE_URL = "https://api.igdb.com/v4/age_ratings"
 AGE_ORG_URL = "https://api.igdb.com/v4/age_rating_organizations"
@@ -168,6 +169,8 @@ def to_row(game, ratings=None):
         "multiplayer": multiplayer(game.get("multiplayer_modes")),
         "releaseDates": release_dates(game.get("release_dates")),
         "similarGames": " ; ".join(label(g) for g in (game.get("similar_games") or [])[:6]),
+        "synopsis": rig.clean(game.get("summary"), 500),
+        "storyline": rig.clean(game.get("storyline"), 700),
     }
 
 

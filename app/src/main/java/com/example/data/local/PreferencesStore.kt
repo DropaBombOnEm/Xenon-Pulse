@@ -19,8 +19,6 @@ private val Context.dataStore: DataStore<Preferences> by
 data class AppPreferences(
     val activeConsoleId: Long? = null,
     val pollingIntervalSeconds: Int = 15,
-    val lastCatalogSyncMs: Long? = null,
-    val autoEnrichWhenOnline: Boolean = true,
 )
 
 class PreferencesStore(private val context: Context) {
@@ -28,8 +26,6 @@ class PreferencesStore(private val context: Context) {
   private object Keys {
     val ACTIVE_CONSOLE_ID = longPreferencesKey("active_console_id")
     val POLLING_INTERVAL_SEC = intPreferencesKey("polling_interval_sec")
-    val LAST_CATALOG_SYNC_MS = longPreferencesKey("last_catalog_sync_ms")
-    val AUTO_ENRICH_ONLINE = booleanPreferencesKey("auto_enrich_online")
     val BUNDLED_CATALOG_VERSION = intPreferencesKey("bundled_catalog_version")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
@@ -44,32 +40,6 @@ class PreferencesStore(private val context: Context) {
     val DISCORD_BTN1_ENABLED = booleanPreferencesKey("discord_btn1_enabled")
     val DISCORD_BTN2_ENABLED = booleanPreferencesKey("discord_btn2_enabled")
 
-    val IGDB_CLIENT_ID = stringPreferencesKey("igdb_client_id")
-    val IGDB_CLIENT_SECRET = stringPreferencesKey("igdb_client_secret")
-  }
-
-  val igdbFlow: Flow<IgdbSettings> =
-      context.dataStore.data.map { prefs ->
-        IgdbSettings(
-            clientId = prefs[Keys.IGDB_CLIENT_ID] ?: "",
-            clientSecret = prefs[Keys.IGDB_CLIENT_SECRET] ?: "",
-        )
-      }
-
-  suspend fun setIgdb(settings: IgdbSettings) {
-    context.dataStore.edit { prefs ->
-      prefs[Keys.IGDB_CLIENT_ID] = settings.clientId.trim()
-      prefs[Keys.IGDB_CLIENT_SECRET] = settings.clientSecret.trim()
-    }
-  }
-
-  /** One-shot read for the enrichment path, which has no UI scope to collect a flow in. */
-  suspend fun igdb(): IgdbSettings {
-    val prefs = context.dataStore.data.first()
-    return IgdbSettings(
-        clientId = prefs[Keys.IGDB_CLIENT_ID] ?: "",
-        clientSecret = prefs[Keys.IGDB_CLIENT_SECRET] ?: "",
-    )
   }
 
   val preferencesFlow: Flow<AppPreferences> =
@@ -77,8 +47,6 @@ class PreferencesStore(private val context: Context) {
         AppPreferences(
             activeConsoleId = prefs[Keys.ACTIVE_CONSOLE_ID],
             pollingIntervalSeconds = prefs[Keys.POLLING_INTERVAL_SEC] ?: 15,
-            lastCatalogSyncMs = prefs[Keys.LAST_CATALOG_SYNC_MS],
-            autoEnrichWhenOnline = prefs[Keys.AUTO_ENRICH_ONLINE] ?: true,
         )
       }
 
@@ -90,14 +58,6 @@ class PreferencesStore(private val context: Context) {
 
   suspend fun setPollingIntervalSeconds(seconds: Int) {
     context.dataStore.edit { prefs -> prefs[Keys.POLLING_INTERVAL_SEC] = seconds.coerceIn(2, 30) }
-  }
-
-  suspend fun setLastCatalogSyncMs(epochMs: Long) {
-    context.dataStore.edit { prefs -> prefs[Keys.LAST_CATALOG_SYNC_MS] = epochMs }
-  }
-
-  suspend fun setAutoEnrichWhenOnline(enabled: Boolean) {
-    context.dataStore.edit { prefs -> prefs[Keys.AUTO_ENRICH_ONLINE] = enabled }
   }
 
   /** One-shot guard so the bundled catalogue is seeded into the database only once. */

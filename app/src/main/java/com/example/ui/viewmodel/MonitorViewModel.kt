@@ -36,7 +36,6 @@ data class MonitorUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.Disconnected,
     val pollResult: ConsolePollResult? = null,
     val resolvedGame: GameMetadataEntity? = null,
-    val isEnrichingGame: Boolean = false,
     val isLivePollingEnabled: Boolean = true,
     val pollingIntervalSeconds: Int = 8,
     val offlineCatalogCount: Int = 0,
@@ -52,7 +51,6 @@ class MonitorViewModel(
   private val connectionStatus = MutableStateFlow<ConnectionStatus>(ConnectionStatus.Disconnected)
   private val pollResult = MutableStateFlow<ConsolePollResult?>(null)
   private val resolvedGame = MutableStateFlow<GameMetadataEntity?>(null)
-  private val isEnriching = MutableStateFlow(false)
   private val livePollingEnabled = MutableStateFlow(true)
   private val lastUpdated = MutableStateFlow<Long?>(null)
 
@@ -64,7 +62,6 @@ class MonitorViewModel(
   private var currentPolledConsoleId: Long? = null
   private var currentPollInterval: Int = 8
   private var consecutiveFailures: Int = 0
-  private var autoEnrichEnabled: Boolean = true
 
   private val baseFlow =
       combine(
@@ -75,19 +72,17 @@ class MonitorViewModel(
       ) { consoles, prefs, catalogCount, liveEnabled ->
         val active =
             consoles.firstOrNull { it.id == prefs.activeConsoleId } ?: consoles.firstOrNull()
-        autoEnrichEnabled = prefs.autoEnrichWhenOnline
         currentPollInterval = prefs.pollingIntervalSeconds
         Quad(active, consoles, catalogCount, liveEnabled to prefs.pollingIntervalSeconds)
       }
 
   private val sessionFlow =
-      combine(connectionStatus, pollResult, resolvedGame, isEnriching, lastUpdated) {
+      combine(connectionStatus, pollResult, resolvedGame, lastUpdated) {
           status,
           poll,
           game,
-          enriching,
           updated ->
-        SessionBundle(status, poll, game, enriching, updated)
+        SessionBundle(status, poll, game, updated)
       }
 
   val uiState: StateFlow<MonitorUiState> =
@@ -98,7 +93,6 @@ class MonitorViewModel(
                 connectionStatus = session.status,
                 pollResult = session.poll,
                 resolvedGame = session.game,
-                isEnrichingGame = session.enriching,
                 isLivePollingEnabled = base.liveMeta.first,
                 pollingIntervalSeconds = base.liveMeta.second,
                 offlineCatalogCount = base.catalogCount,
@@ -193,11 +187,7 @@ class MonitorViewModel(
           catalogRepository.getByTitleId(poll.titleId)?.let { cached ->
             publishPresence(poll, cached, console)
           }
-          val game =
-              catalogRepository.resolveGameForPoll(
-                  poll = poll,
-                  allowOnlineEnrichment = autoEnrichEnabled,
-              )
+          val game = catalogRepository.resolveGameForPoll(poll = poll)
           resolvedGame.value = game
           // Re-publish only if enrichment produced a different title; dedupe swallows no-ops.
           publishPresence(poll, game, console)
@@ -268,18 +258,6 @@ class MonitorViewModel(
     }
   }
 
-  fun enrichCurrentGameOnline() {
-    val tid = pollResult.value?.titleId ?: return
-    viewModelScope.launch {
-      isEnriching.value = true
-      val updated = catalogRepository.enrichSingleGameOnline(tid)
-      if (updated != null) {
-        resolvedGame.value = updated
-      }
-      isEnriching.value = false
-    }
-  }
-
   fun startLanScan(xbdmPort: Int = 730, auroraPort: Int = 9999) {
     scanJob?.cancel()
     scanJob =
@@ -301,7 +279,6 @@ class MonitorViewModel(
       val status: ConnectionStatus,
       val poll: ConsolePollResult?,
       val game: GameMetadataEntity?,
-      val enriching: Boolean,
       val updated: Long?,
   )
 

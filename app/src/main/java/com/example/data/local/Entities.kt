@@ -52,6 +52,8 @@ data class GameMetadataEntity(
     val storyline: String? = null,
     val igdbRating: Double? = null,
     val igdbUrl: String? = null,
+    /** Other catalogue title ids that resolve to this same game (the asset's deduped aliases). */
+    val alternateTitleIds: String = "",
     /** Set true for titles found on the console during "Index Console". */
     val installedOnConsole: Boolean = false,
     val updatedAtMs: Long = System.currentTimeMillis(),

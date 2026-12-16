@@ -72,7 +72,6 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.TitleMetadata
 import com.example.data.local.GameMetadataEntity
-import com.example.model.CatalogSyncProgress
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
 import com.example.ui.components.MetaRow
@@ -101,20 +100,13 @@ fun CatalogScreen(
     totalCount: Int,
     xbox360Count: Int,
     ogXboxCount: Int,
-    syncProgress: CatalogSyncProgress,
-    lastSyncMs: Long?,
     selectedGame: GameMetadataEntity?,
-    isCachingSingle: Boolean,
     onSearchChange: (String) -> Unit,
     onFilterChange: (GamePlatform?) -> Unit,
-    onStartFullSync: () -> Unit,
-    onDismissSyncError: () -> Unit,
     onOpenGameDetail: (GameMetadataEntity) -> Unit,
     onCloseGameDetail: () -> Unit,
-    onCacheSelectedDetails: () -> Unit,
     enrichProgress: EnrichProgress,
     onIndexConsole: () -> Unit,
-    onFetchAllIgdb: () -> Unit,
     onFixNames: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -129,13 +121,8 @@ fun CatalogScreen(
             totalCount = totalCount,
             xbox360Count = xbox360Count,
             ogXboxCount = ogXboxCount,
-            syncProgress = syncProgress,
-            lastSyncMs = lastSyncMs,
             enrichProgress = enrichProgress,
-            onStartFullSync = onStartFullSync,
-            onDismissSyncError = onDismissSyncError,
             onIndexConsole = onIndexConsole,
-            onFetchAllIgdb = onFetchAllIgdb,
             onFixNames = onFixNames,
         )
       }
@@ -169,6 +156,7 @@ fun CatalogScreen(
                   GamePlatform.XBOX_360 to "Xbox 360",
                   GamePlatform.OG_XBOX to "OG Xbox",
                   GamePlatform.XBLA to "XBLA",
+                  GamePlatform.INDIE to "Indie",
                   GamePlatform.HOMEBREW to "Homebrew",
               )
           filters.forEach { (platform, label) ->
@@ -202,7 +190,7 @@ fun CatalogScreen(
               )
               Text("No matching games in offline catalog", style = MaterialTheme.typography.titleSmall)
               Text(
-                  text = "Tap Download Full Database above while online to index Xbox 360 & OG Xbox titles.",
+                  text = "Every Xbox / Xbox 360 / XBLA / Indie title ships with the app - search above, or connect a console and tap Index Console.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -229,8 +217,6 @@ fun CatalogScreen(
     ) {
       GameDetailSheetContent(
           game = selectedGame,
-          isCaching = isCachingSingle,
-          onCacheDetails = onCacheSelectedDetails,
           onClose = onCloseGameDetail,
       )
     }
@@ -242,13 +228,8 @@ private fun OfflineSyncHeaderCard(
     totalCount: Int,
     xbox360Count: Int,
     ogXboxCount: Int,
-    syncProgress: CatalogSyncProgress,
-    lastSyncMs: Long?,
     enrichProgress: EnrichProgress,
-    onStartFullSync: () -> Unit,
-    onDismissSyncError: () -> Unit,
     onIndexConsole: () -> Unit,
-    onFetchAllIgdb: () -> Unit,
     onFixNames: () -> Unit,
 ) {
   Card(
@@ -267,12 +248,8 @@ private fun OfflineSyncHeaderCard(
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text("Offline LAN Game Catalog", style = MaterialTheme.typography.titleLarge)
-          val syncLabel =
-              lastSyncMs?.let {
-                "Last synced ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it))}"
-              } ?: "Not synced yet • Built-in system IDs only"
           Text(
-              text = syncLabel,
+              text = "Every Xbox, Xbox 360, XBLA and Indie title is bundled - nothing to download",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -286,66 +263,6 @@ private fun OfflineSyncHeaderCard(
         StatTile(label = "Total Cached", value = totalCount.toString(), modifier = Modifier.weight(1f))
         StatTile(label = "Xbox 360", value = xbox360Count.toString(), modifier = Modifier.weight(1f))
         StatTile(label = "OG Xbox", value = ogXboxCount.toString(), modifier = Modifier.weight(1f))
-      }
-
-      if (syncProgress.isSyncing) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(
-              text = syncProgress.stageLabel,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.primary,
-          )
-          LinearProgressIndicator(
-              progress = { syncProgress.progressFraction },
-              modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-          )
-        }
-      }
-
-      if (!syncProgress.errorMessage.isNullOrBlank()) {
-        Surface(
-            color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(10.dp),
-        ) {
-          Row(
-              modifier = Modifier.fillMaxWidth().padding(12.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-                text = syncProgress.errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismissSyncError) { Text("Dismiss") }
-          }
-        }
-      }
-
-      Button(
-          onClick = onStartFullSync,
-          enabled = !syncProgress.isSyncing,
-          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("download_full_catalog_button"),
-      ) {
-        if (syncProgress.isSyncing) {
-          CircularProgressIndicator(
-              modifier = Modifier.size(18.dp),
-              strokeWidth = 2.dp,
-              color = MaterialTheme.colorScheme.onPrimary,
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Downloading Offline Catalog…")
-        } else {
-          Icon(
-              imageVector = Icons.Outlined.CloudDownload,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Download Offline Catalog")
-        }
       }
 
       Row(
@@ -372,17 +289,6 @@ private fun OfflineSyncHeaderCard(
           Spacer(modifier = Modifier.width(8.dp))
           Text("Fix Names")
         }
-      }
-
-      Button(
-          onClick = onFetchAllIgdb,
-          enabled = !enrichProgress.isRunning,
-          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("fetch_all_igdb_button"),
-      ) {
-        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Fetch IGDB Details")
       }
 
       if (enrichProgress.errorMessage != null) {
@@ -497,12 +403,20 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
   }
 }
 
+/** "A", "A & B" or "A, B & C" - a deduped row keeps its alternate title ids here. */
+private fun titleIdsLabel(canonical: String, alternates: String): String {
+  val all = listOf(canonical) + alternates.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+  return when (all.size) {
+    1 -> all[0]
+    2 -> "${all[0]} & ${all[1]}"
+    else -> all.dropLast(1).joinToString(", ") + " & " + all.last()
+  }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameDetailSheetContent(
     game: GameMetadataEntity,
-    isCaching: Boolean,
-    onCacheDetails: () -> Unit,
     onClose: () -> Unit,
 ) {
   Column(
@@ -542,7 +456,7 @@ private fun GameDetailSheetContent(
         )
         Text(text = game.title, style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = "Title ID: ${game.titleId}",
+            text = "Title IDs: ${titleIdsLabel(game.titleId, game.alternateTitleIds)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -606,12 +520,13 @@ private fun GameDetailSheetContent(
     }
 
     val facts = bundled
+    val showsReleaseDates = facts != null && facts.releaseDates.isNotEmpty()
     MetadataTable(
         buildList {
           if (facts != null) addAll(ratingRows(facts))
           add(MetaRow.Text("Developer", game.developer))
           add(MetaRow.Text("Publisher", game.publisher))
-          add(MetaRow.Text("Release Date", game.releaseDate))
+          if (!showsReleaseDates) add(MetaRow.Text("Release Date", game.releaseDate))
           if (facts != null) addAll(releaseDateRows(facts))
           add(MetaRow.Text("Genres", game.genreList().joinToString(", ").ifBlank { null }))
           add(MetaRow.Text("Themes", game.themes.ifBlank { null }))
@@ -645,25 +560,5 @@ private fun GameDetailSheetContent(
     }
     playingVideo?.let { id -> VideoPlayerDialog(videoId = id) { playingVideo = null } }
 
-    val offerFetch =
-        game.resolvedPlatform().isIgdbEligible &&
-            (!game.isDetailsCached || game.boxartUrl.isNullOrBlank())
-    if (offerFetch) {
-      Button(
-          onClick = onCacheDetails,
-          enabled = !isCaching,
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cache_single_game_button"),
-      ) {
-        if (isCaching) {
-          CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Fetching IGDB Details…")
-        } else {
-          Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Fetch IGDB Details & Cover")
-        }
-      }
-    }
   }
 }

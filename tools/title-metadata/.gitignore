@@ -14,3 +14,4 @@ retry_out.txt
 pipeline.log
 __pycache__/
 retry_pruned.tsv
+descriptions.tsv

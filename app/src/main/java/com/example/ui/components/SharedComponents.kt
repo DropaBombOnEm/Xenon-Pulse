@@ -146,6 +146,9 @@ fun PlatformBadge(
             MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
         GamePlatform.XBLA ->
             MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.tertiary
+        GamePlatform.INDIE ->
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f) to
+                MaterialTheme.colorScheme.tertiary
         GamePlatform.HOMEBREW,
         GamePlatform.DASHBOARD,
         GamePlatform.UNKNOWN ->
@@ -719,6 +722,7 @@ private fun platformArtRes(platform: GamePlatform): Int? =
     when (platform) {
       GamePlatform.XBOX_360 -> R.drawable.art_xbox360
       GamePlatform.XBLA -> R.drawable.art_xbla
+      GamePlatform.INDIE -> R.drawable.art_xbox_sphere
       GamePlatform.OG_XBOX -> R.drawable.art_og_xbox
       GamePlatform.DASHBOARD, GamePlatform.HOMEBREW -> R.drawable.art_dashboard
       else -> null

@@ -67,6 +67,52 @@ def one(entry):
         return "fail"
 
 
+def fetch_missing_covers(coverless):
+    """A few matched rows have an igdb id but no cover image id. IGDB still knows the cover."""
+    import json
+
+    # Same IGDB app the resolve passes use; an env var can override them.
+    client_id = os.environ.get("IGDB_CLIENT_ID") or "REMOVED_IGDB_CLIENT_ID"
+    secret = os.environ.get("IGDB_CLIENT_SECRET") or "REMOVED_IGDB_CLIENT_SECRET"
+    try:
+        request = urllib.request.Request(
+            "https://id.twitch.tv/oauth2/token?client_id=%s&client_secret=%s&grant_type=client_credentials"
+            % (client_id, secret),
+            method="POST",
+            data=b"",
+            headers={"User-Agent": UA},
+        )
+        token = json.loads(urllib.request.urlopen(request, timeout=30).read())["access_token"]
+    except Exception as exc:
+        print("oauth token failed:", exc)
+        return {}
+    swept = {}
+    for tid, igdb in coverless:
+        path = os.path.join(COVERS, tid + ".jpg")
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            continue
+        try:
+            request = urllib.request.Request(
+                "https://api.igdb.com/v4/covers",
+                data=("fields image_id; where game = %s;" % igdb).encode(),
+                headers={
+                    "Client-ID": client_id,
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/json",
+                    "User-Agent": UA,
+                },
+            )
+            with urllib.request.urlopen(request, timeout=15) as resp:
+                entries = json.load(resp)
+            image_id = entries[0].get("image_id") if entries else None
+            if image_id:
+                swept[tid] = one((tid, "https://images.igdb.com/igdb/image/upload/t_cover_small/%s.jpg" % image_id))
+        except Exception as exc:
+            print(tid, "sweep failed:", exc)
+    return swept
+
+
+
 def main():
     rows = []
     with open(ASSET, encoding="utf-8") as handle:
@@ -77,6 +123,20 @@ def main():
             if len(cols) >= 37 and cols[22].strip().startswith("http"):
                 rows.append((cols[0].strip().upper(), cols[22].strip()))
     print("titles with a cover url:", len(rows), flush=True)
+    # Matched rows whose IGDB record carried no cover image id: ask IGDB directly for the cover.
+    coverless = []
+    with open(ASSET, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 37 or not cols[2].strip().isdigit():
+                continue
+            if not cols[22].strip() or not cols[22].strip().startswith("http"):
+                coverless.append((cols[0].strip().upper(), cols[2].strip()))
+    print("igdb-matched rows without a cover url:", len(coverless), flush=True)
+
+
 
     stats = {}
     with ThreadPoolExecutor(max_workers=16) as pool:
@@ -84,6 +144,23 @@ def main():
             stats[result] = stats.get(result, 0) + 1
             if (i + 1) % 500 == 0:
                 print(" ...", i + 1, stats, flush=True)
+    swept = fetch_missing_covers(coverless)
+    if swept:
+        print("cover sweep results:", swept)
+
+    # Drop covers for ids the dedupe folded into another row, so the APK carries no orphan images.
+    valid = set()
+    with open(ASSET, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#") or not line.strip():
+                continue
+            valid.add(line.rstrip("\n").split("\t")[0].strip().upper())
+    pruned = [f for f in os.listdir(COVERS) if f.endswith(".jpg") and f[:-4] not in valid]
+    for f in pruned:
+        os.remove(os.path.join(COVERS, f))
+    print("pruned orphan covers:", len(pruned))
+
+
 
     files = [f for f in os.listdir(COVERS) if f.endswith(".jpg")]
     total = sum(os.path.getsize(os.path.join(COVERS, f)) for f in files)

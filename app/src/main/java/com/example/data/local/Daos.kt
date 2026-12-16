@@ -39,14 +39,18 @@ interface GameCatalogDao {
       """
       SELECT * FROM games
       WHERE (:platform IS NULL OR platform = :platform)
-        AND (:query = '' OR title LIKE '%' || :query || '%' OR titleId LIKE '%' || :query || '%' OR developer LIKE '%' || :query || '%')
+        AND (:query = '' OR title LIKE '%' || :query || '%' OR titleId LIKE '%' || :query || '%' OR developer LIKE '%' || :query || '%' OR alternateTitleIds LIKE '%' || :query || '%')
       ORDER BY title ASC
       LIMIT 400
       """
   )
   fun observeFilteredGames(query: String, platform: String?): Flow<List<GameMetadataEntity>>
 
-  @Query("SELECT * FROM games WHERE titleId = :titleId LIMIT 1")
+  /** Also matches the deduped aliases stored on the canonical row, so every id resolves. */
+  @Query(
+      "SELECT * FROM games WHERE titleId = :titleId " +
+          "OR (',' || COALESCE(alternateTitleIds, '') || ',') LIKE '%,' || :titleId || ',%' LIMIT 1"
+  )
   suspend fun findByTitleId(titleId: String): GameMetadataEntity?
 
   /** Console-indexed titles that are IGDB-eligible but have not been matched to an IGDB page yet. */

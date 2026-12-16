@@ -12,7 +12,6 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesStore
 import com.example.network.AuroraNovaClient
 import com.example.network.LanScanner
-import com.example.network.OnlineCatalogService
 import com.example.network.XbdmClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +66,6 @@ class AppContainer(application: Application, val imageLoader: ImageLoader) {
   private val xbdmClient = XbdmClient()
   private val auroraClient = AuroraNovaClient()
   private val lanScanner = LanScanner(xbdmClient, auroraClient)
-  private val onlineCatalogService = OnlineCatalogService()
 
   val consoleRepository =
       ConsoleConnectionRepository(
@@ -81,9 +79,7 @@ class AppContainer(application: Application, val imageLoader: ImageLoader) {
       GameCatalogRepository(
           context = application,
           gameDao = database.gameCatalogDao(),
-          onlineService = onlineCatalogService,
           preferencesStore = preferencesStore,
-          imageLoader = imageLoader,
           xbdmClient = xbdmClient,
       )
 }

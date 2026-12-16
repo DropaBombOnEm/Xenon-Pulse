@@ -2,18 +2,13 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
-import coil.ImageLoader
-import coil.request.ImageRequest
 import com.example.data.local.GameCatalogDao
 import com.example.data.local.GameMetadataEntity
 import com.example.data.local.PreferencesStore
 import com.example.data.local.SystemTitleRegistry
-import com.example.model.CatalogSyncProgress
 import com.example.model.ConsolePollResult
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
-import com.example.network.IgdbLookup
-import com.example.network.OnlineCatalogService
 import com.example.network.readXexTitleId
 import com.example.network.titleFromExecutablePath
 import com.example.network.XbdmClient
@@ -23,13 +18,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 private const val IDLE_TITLE_ID = "00000000"
 
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
-private const val BUNDLED_SEED_VERSION = 2
+private const val BUNDLED_SEED_VERSION = 3
 
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =
@@ -54,25 +48,15 @@ internal fun isPlaceholderSummary(text: String?): Boolean {
   return value.contains("playable on modded Xbox 360 via XeFu", ignoreCase = true)
 }
 
-/** Titles whose metadata is resolved through IGDB (XBLA titles are Xbox 360 entries). */
-private val IGDB_PLATFORMS =
-    setOf(GamePlatform.OG_XBOX, GamePlatform.XBOX_360, GamePlatform.XBLA)
-
 class GameCatalogRepository(
     private val context: Context,
     private val gameDao: GameCatalogDao,
-    private val onlineService: OnlineCatalogService,
     private val preferencesStore: PreferencesStore,
-    private val imageLoader: ImageLoader,
-    private val igdb: IgdbLookup = IgdbLookup(),
     private val xbdmClient: XbdmClient = XbdmClient(),
 ) {
   val totalCatalogCount: Flow<Int> = gameDao.observeTotalCount()
   val ogXboxCount: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.OG_XBOX.name)
   val xbox360Count: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.XBOX_360.name)
-
-  private val _syncProgress = MutableStateFlow(CatalogSyncProgress())
-  val syncProgress: StateFlow<CatalogSyncProgress> = _syncProgress.asStateFlow()
 
   suspend fun ensureSystemTitlesSeeded() {
     // Older builds cached a bogus "Unknown Game" row for the idle title id; drop it once.
@@ -114,6 +98,8 @@ class GameCatalogRepository(
     val resolvedPlatform =
         when {
           titleId.startsWith("5841") -> GamePlatform.XBLA
+          // 5855xxxx is Microsoft's Xbox Live Indie Games block; 5850xxxx is the early XNA set.
+          titleId.startsWith("5855") || titleId.startsWith("5850") -> GamePlatform.INDIE
           platform == "11" -> GamePlatform.OG_XBOX
           else -> GamePlatform.XBOX_360
         }
@@ -135,6 +121,7 @@ class GameCatalogRepository(
         igdbRating = rating,
         boxartUrl = coverUrl,
         igdbUrl = igdbUrl,
+        alternateTitleIds = alternateTitleIds.joinToString(","),
         shortDescription = synopsis,
         isDetailsCached = true,
         installedOnConsole = installed,
@@ -150,10 +137,7 @@ class GameCatalogRepository(
     return gameDao.findByTitleId(normalized)
   }
 
-  suspend fun resolveGameForPoll(
-      poll: ConsolePollResult,
-      allowOnlineEnrichment: Boolean,
-  ): GameMetadataEntity? {
+  suspend fun resolveGameForPoll(poll: ConsolePollResult): GameMetadataEntity? {
     val tid = XbdmClient.normalizeTitleId(poll.titleId) ?: return null
     // XeFu sessions report the console's compat host, not the OG title: never look these up.
     if (isHostTitleId(tid)) return xefuHostEntity()
@@ -167,16 +151,6 @@ class GameCatalogRepository(
     if (existing != null && canonicalName != null && canonicalName != existing.title) {
       existing = existing.copy(title = canonicalName)
       gameDao.upsert(existing)
-    }
-
-    if (allowOnlineEnrichment && (existing == null || !existing.isDetailsCached)) {
-      val fetched = withTimeoutOrNull(6_000) { onlineService.lookupSingleTitleOnline(tid) }
-      if (fetched != null) {
-        val merged = mergeGameRecords(existing, fetched)
-        gameDao.upsert(merged)
-        prefetchArtwork(merged)
-        existing = merged
-      }
     }
 
     // XBDM cannot supply a name (retail xbdm has no titleid either), so fall back to the folder
@@ -203,13 +177,13 @@ class GameCatalogRepository(
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
       val og = existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
       val resolved =
-          ensureArtwork(enrichWithIgdb(og, allowOnlineEnrichment), poll.auroraReportedName)
+          ensureArtwork(enrichWithIgdb(og), poll.auroraReportedName)
       return applyCanonicalName(resolved, tid)
     }
 
     val resolved =
         ensureArtwork(
-            enrichWithIgdb(existing ?: return null, allowOnlineEnrichment),
+            enrichWithIgdb(existing ?: return null),
             poll.auroraReportedName,
         )
     return applyCanonicalName(resolved, tid)
@@ -230,22 +204,8 @@ class GameCatalogRepository(
     return renamed
   }
 
-  private val igdbEnriched = mutableSetOf<String>()
-  private val igdbInFlight = mutableSetOf<String>()
-  private val igdbRetryAfterMs = mutableMapOf<String, Long>()
-
-  /**
-   * OG rows carry a name and an id only. Developer, publisher, release date, genre and a synopsis
-   * come from IGDB, fetched once per title (not once per poll) and persisted with the row.
-   *
-   * A lookup is only marked done when it actually returned data: an attempt that was cancelled or
-   * failed (no network, bad credentials) retries later, and concurrent polls cannot start a second
-   * request for the same title.
-   */
-  private suspend fun enrichWithIgdb(
-      entity: GameMetadataEntity,
-      allowOnline: Boolean,
-  ): GameMetadataEntity {
+  /** Fills a row from the bundled IGDB metadata, which carries every Xbox title id's record. */
+  private suspend fun enrichWithIgdb(entity: GameMetadataEntity): GameMetadataEntity {
     // The bundled asset already carries the full IGDB data for every Xbox title id: seed from it so
     // information is instant and offline, and no IGDB credentials are needed.
     TitleMetadata.forTitle(context, entity.titleId)?.let { info ->
@@ -275,100 +235,7 @@ class GameCatalogRepository(
       gameDao.upsert(seeded)
       return seeded
     }
-    if (!allowOnline) return entity
-    val platform = entity.resolvedPlatform()
-    if (platform !in IGDB_PLATFORMS) return entity
-    // Already enriched by IGDB in an earlier session (its covers live on images.igdb.com).
-    if (entity.boxartUrl.orEmpty().startsWith("https://images.igdb.com") &&
-        entity.platforms.isNotBlank() &&
-        entity.igdbUrl != null &&
-        entity.isDetailsCached) {
-      return entity
-    }
-    val titleId = entity.titleId
-    val now = System.currentTimeMillis()
-    if (titleId in igdbEnriched || titleId in igdbInFlight) return entity
-    if ((igdbRetryAfterMs[titleId] ?: 0L) > now) return entity
-
-    val credentials = preferencesStore.igdb()
-    if (!credentials.isConfigured) {
-      Log.d("Igdb", "not configured: add Client ID + Secret in Settings")
-      return entity
-    }
-
-    // A curated pin wins over the name search: fetch the exact IGDB entry a person hand-picked.
-    val pin = TitleIgdbPins.forTitle(context, titleId)
-    igdbInFlight += titleId
-    val facts =
-        try {
-          withTimeoutOrNull(12_000) {
-            if (pin != null) {
-              igdb.fetchPinnedFacts(
-                  pin.igdbGameId,
-                  pin.extraPlatforms,
-                  credentials.clientId,
-                  credentials.clientSecret,
-              )
-            } else {
-              igdb.fetchFacts(
-                  entity.title,
-                  credentials.clientId,
-                  credentials.clientSecret,
-                  platform,
-              )
-            }
-          }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-          // A poll restart must not consume the one attempt this title gets.
-          throw cancelled
-        } finally {
-          igdbInFlight -= titleId
-        }
-
-    if (facts == null) {
-      Log.d("Igdb", "'${entity.title}' (${platform.name}): no match (retrying in 60s)")
-      igdbRetryAfterMs[titleId] = System.currentTimeMillis() + 60_000
-      return entity
-    }
-    igdbEnriched += titleId
-    Log.d(
-        "Igdb",
-        "'${entity.title}' -> dev=${facts.developer} pub=${facts.publisher} " +
-            "date=${facts.releaseDate} genre=${facts.genres} cover=${facts.coverUrl != null}",
-    )
-    val currentSummary = entity.shortDescription?.takeUnless { isPlaceholderSummary(it) }
-    // The bundled registry name is usually the most faithful (retail punctuation), but it can be
-    // absent or scene-styled ("Duke Nukem - Manhattan"); in those cases IGDB's name wins instead.
-    val registryTitle = GameTitleRegistry.nameFor(context, titleId)
-    val finalTitle =
-        if (registryTitle == null || registryTitle.startsWith("Title ") || registryTitle.contains(" - ")) {
-          facts.name ?: registryTitle ?: entity.title
-        } else {
-          registryTitle
-        }
-    val enriched =
-        entity.copy(
-            title = finalTitle,
-            // IGDB wins: it is the most consistent source and matched the right platform.
-            developer = facts.developer ?: entity.developer,
-            publisher = facts.publisher ?: entity.publisher,
-            releaseDate = facts.releaseDate ?: entity.releaseDate,
-            genres = facts.genres ?: entity.genres.ifBlank { null }.orEmpty(),
-            shortDescription = facts.synopsis ?: currentSummary,
-            themes = facts.themes ?: entity.themes,
-            gameModes = facts.gameModes ?: entity.gameModes,
-            playerPerspectives = facts.playerPerspectives ?: entity.playerPerspectives,
-            platforms = facts.platforms ?: entity.platforms,
-            keywords = facts.keywords ?: entity.keywords,
-            alternateTitles = facts.alternateTitles ?: entity.alternateTitles,
-            storyline = facts.storyline ?: entity.storyline,
-            igdbRating = facts.rating ?: entity.igdbRating,
-            boxartUrl = facts.coverUrl ?: entity.boxartUrl,
-            igdbUrl = facts.igdbUrl ?: entity.igdbUrl,
-            isDetailsCached = true,
-        )
-    gameDao.upsert(enriched)
-    return enriched
+    return entity
   }
 
   /**
@@ -426,120 +293,6 @@ class GameCatalogRepository(
     )
   }
 
-  suspend fun enrichSingleGameOnline(titleId: String): GameMetadataEntity? {
-    val tid = XbdmClient.normalizeTitleId(titleId) ?: return null
-    val existing = gameDao.findByTitleId(tid) ?: return null
-    val base = onlineService.lookupSingleTitleOnline(tid)?.let { mergeGameRecords(existing, it) } ?: existing
-    val enriched = enrichWithIgdb(base, allowOnline = true)
-    gameDao.upsert(enriched)
-    prefetchArtwork(enriched)
-    return enriched
-  }
-
-  suspend fun downloadFullOfflineCatalog() {
-    if (_syncProgress.value.isSyncing) return
-    withContext(Dispatchers.IO) {
-      try {
-        ensureSystemTitlesSeeded()
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = true,
-                stageLabel = "Downloading Xbox 360 catalog (x360db)…",
-                progressFraction = 0.1f,
-            )
-
-        var totalSynced = 0
-        val x360Result = onlineService.fetchX360DbGamesIndex()
-        val x360List =
-            x360Result.getOrElse { err ->
-              throw IllegalStateException("x360db download failed: ${err.message}")
-            }
-
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = true,
-                stageLabel = "Saving ${x360List.size} Xbox 360 titles to offline storage…",
-                progressFraction = 0.42f,
-                syncedCount = x360List.size,
-            )
-
-        x360List.chunked(400).forEach { chunk ->
-          val mergedChunk =
-              chunk.map { item ->
-                val prev = gameDao.findByTitleId(item.titleId)
-                mergeGameRecords(prev, item)
-              }
-          gameDao.upsertAll(mergedChunk)
-        }
-        totalSynced += x360List.size
-
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = true,
-                stageLabel = "Fetching Original Xbox compatibility titles (XboxUnity)…",
-                progressFraction = 0.65f,
-                syncedCount = totalSynced,
-            )
-
-        val ogResult = onlineService.fetchXboxUnityTitles(filter = 3, category = 0, maxPages = 6)
-        ogResult.getOrNull()?.let { ogList ->
-          ogList.chunked(250).forEach { chunk ->
-            val mergedChunk =
-                chunk.map { item ->
-                  val prev = gameDao.findByTitleId(item.titleId)
-                  mergeGameRecords(prev, item)
-                }
-            gameDao.upsertAll(mergedChunk)
-          }
-          totalSynced += ogList.size
-        }
-
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = true,
-                stageLabel = "Syncing System Link & Title Update capabilities…",
-                progressFraction = 0.85f,
-                syncedCount = totalSynced,
-            )
-
-        val linkResult =
-            onlineService.fetchXboxUnityTitles(filter = 0, category = 3, maxPages = 4)
-        linkResult.getOrNull()?.let { linkList ->
-          linkList.chunked(250).forEach { chunk ->
-            val mergedChunk =
-                chunk.map { item ->
-                  val prev = gameDao.findByTitleId(item.titleId)
-                  mergeGameRecords(prev, item)
-                }
-            gameDao.upsertAll(mergedChunk)
-          }
-        }
-
-        preferencesStore.setLastCatalogSyncMs(System.currentTimeMillis())
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = false,
-                stageLabel = "Offline catalog ready",
-                progressFraction = 1f,
-                syncedCount = gameDao.count(),
-            )
-      } catch (e: Exception) {
-        _syncProgress.value =
-            CatalogSyncProgress(
-                isSyncing = false,
-                stageLabel = "Sync failed",
-                progressFraction = 0f,
-                errorMessage =
-                    e.message ?: "Internet connection required to download online databases.",
-            )
-      }
-    }
-  }
-
-  fun clearSyncError() {
-    _syncProgress.value = _syncProgress.value.copy(errorMessage = null)
-  }
-
   private val _enrichProgress = MutableStateFlow(EnrichProgress())
   val enrichProgress: StateFlow<EnrichProgress> = _enrichProgress.asStateFlow()
 
@@ -576,8 +329,8 @@ class GameCatalogRepository(
           return@withContext 0
         }
 
-        val nameIndex =
-            onlineService.fetchX360DbGamesIndex().getOrNull()?.associateBy { it.titleId }.orEmpty()
+        // The bundled asset knows every title id's canonical row, so indexing needs no network.
+        val bundledNames = TitleMetadata.all(context)
 
         var added = 0
         val total = candidates.size
@@ -597,7 +350,7 @@ class GameCatalogRepository(
           val platform = if (isOg) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(resolvedId)
           val registryName = GameTitleRegistry.nameFor(context, resolvedId)
           val existing = gameDao.findByTitleId(resolvedId)
-          val described = nameIndex[resolvedId]
+          val described = bundledNames[resolvedId]
           // Prefer the curated bundled name over x360db's raw XEX spelling ("Assassins CreedIV").
           val displayTitle =
               registryName
@@ -611,11 +364,8 @@ class GameCatalogRepository(
                 existing != null ->
                     existing.copy(installedOnConsole = true, title = registryName ?: existing.title)
                 described != null ->
-                    described.copy(
-                        installedOnConsole = true,
-                        platform = platform.name,
-                        title = displayTitle,
-                    )
+                    described.toCatalogEntity(resolvedId, installed = true)
+                        .copy(title = displayTitle, platform = platform.name)
                 else ->
                     GameMetadataEntity(
                         titleId = resolvedId,
@@ -667,41 +417,6 @@ class GameCatalogRepository(
         fixedTitles.size
       }
 
-  /**
-   * Bulk IGDB fetch for the console-indexed titles that have no IGDB page yet. Matched titles are
-   * skipped by the query itself (`igdbUrl` is set on match), so this never re-fetches cached data.
-   */
-  suspend fun enrichConsoleWithIgdb() {
-    if (!preferencesStore.igdb().isConfigured) {
-      _enrichProgress.value =
-          EnrichProgress(errorMessage = "Add the IGDB Client ID + Secret in Settings first")
-      return
-    }
-    _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Finding titles to enrich…")
-    val toEnrich = gameDao.findConsoleForIgdbEnrich()
-    if (toEnrich.isEmpty()) {
-      _enrichProgress.value = EnrichProgress(stageLabel = "Nothing to fetch — console titles are already enriched")
-      return
-    }
-    toEnrich.forEachIndexed { index, entity ->
-      val updated = enrichWithIgdb(entity, allowOnline = true)
-      gameDao.upsert(updated)
-      _enrichProgress.value =
-          EnrichProgress(isRunning = true, stageLabel = entity.title, done = index + 1, total = toEnrich.size)
-      delay(300)
-    }
-    _enrichProgress.value =
-        EnrichProgress(
-            stageLabel = "Fetched IGDB details for ${toEnrich.size} title(s)",
-            done = toEnrich.size,
-            total = toEnrich.size,
-        )
-  }
-
-  fun setEnrichError(message: String) {
-    _enrichProgress.value = EnrichProgress(errorMessage = message)
-  }
-
   private fun isIndexableGameId(titleId: String): Boolean {
     if (!titleId.matches(Regex("[0-9A-F]{8}"))) return false
     // No retail title id starts with 00 — such Content folders are DLC/system blobs (e.g. "00415608").
@@ -709,55 +424,5 @@ class GameCatalogRepository(
     if (titleId.startsWith("FFFE") || titleId.startsWith("FFFF") || titleId.startsWith("C0DE")) return false
     if (titleId in systemTitleIds) return false
     return true
-  }
-
-  private fun prefetchArtwork(game: GameMetadataEntity) {
-    listOfNotNull(game.boxartUrl, game.backgroundUrl).forEach { url ->
-      val req = ImageRequest.Builder(context).data(url).build()
-      imageLoader.enqueue(req)
-    }
-  }
-
-  private fun mergeGameRecords(
-      existing: GameMetadataEntity?,
-      incoming: GameMetadataEntity,
-  ): GameMetadataEntity {
-    if (existing == null) return incoming
-    if (existing.sourceTag == "SYSTEM") return existing
-
-    val resolvedPlatform =
-        when {
-          existing.isBackwardsCompatOg || incoming.isBackwardsCompatOg ->
-              GamePlatform.OG_XBOX.name
-          existing.platform == GamePlatform.XBLA.name ||
-              incoming.platform == GamePlatform.XBLA.name -> GamePlatform.XBLA.name
-          else -> incoming.platform
-        }
-
-    return existing.copy(
-        title =
-            if (existing.isDetailsCached && existing.title.isNotBlank()) existing.title
-            else incoming.title.ifBlank { existing.title },
-        platform = resolvedPlatform,
-        developer = incoming.developer ?: existing.developer,
-        publisher = incoming.publisher ?: existing.publisher,
-        releaseDate = incoming.releaseDate ?: existing.releaseDate,
-        genres = incoming.genres.ifBlank { existing.genres },
-        shortDescription = incoming.shortDescription ?: existing.shortDescription,
-        fullDescription = incoming.fullDescription ?: existing.fullDescription,
-        userRating = incoming.userRating ?: existing.userRating,
-        boxartUrl = incoming.boxartUrl ?: existing.boxartUrl,
-        backgroundUrl = incoming.backgroundUrl ?: existing.backgroundUrl,
-        bannerUrl = incoming.bannerUrl ?: existing.bannerUrl,
-        mediaIds = incoming.mediaIds.ifBlank { existing.mediaIds },
-        supportsSystemLink = existing.supportsSystemLink || incoming.supportsSystemLink,
-        titleUpdatesCount = maxOf(existing.titleUpdatesCount, incoming.titleUpdatesCount),
-        isBackwardsCompatOg = existing.isBackwardsCompatOg || incoming.isBackwardsCompatOg,
-        isDetailsCached = existing.isDetailsCached || incoming.isDetailsCached,
-        sourceTag =
-            if (existing.sourceTag == "X360DB" || incoming.sourceTag == "X360DB") "X360DB"
-            else incoming.sourceTag,
-        updatedAtMs = System.currentTimeMillis(),
-    )
   }
 }

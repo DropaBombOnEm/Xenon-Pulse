@@ -7,7 +7,6 @@ import com.example.data.ConsoleConnectionRepository
 import com.example.data.local.AppPreferences
 import com.example.data.local.ConsoleProfileEntity
 import com.example.data.local.DiscordSettings
-import com.example.data.local.IgdbSettings
 import com.example.data.local.PreferencesStore
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
@@ -48,17 +47,6 @@ class ConsolesViewModel(
 
   fun updateDiscord(settings: DiscordSettings) {
     viewModelScope.launch { preferencesStore.setDiscord(settings) }
-  }
-
-  val igdbSettings: StateFlow<IgdbSettings> =
-      preferencesStore.igdbFlow.stateIn(
-          viewModelScope,
-          SharingStarted.WhileSubscribed(5000),
-          IgdbSettings(),
-      )
-
-  fun updateIgdb(settings: IgdbSettings) {
-    viewModelScope.launch { preferencesStore.setIgdb(settings) }
   }
 
   private val _scanProgress = MutableStateFlow<ScanProgress?>(null)
@@ -121,10 +109,6 @@ class ConsolesViewModel(
 
   fun setPollingIntervalSeconds(seconds: Int) {
     viewModelScope.launch { preferencesStore.setPollingIntervalSeconds(seconds) }
-  }
-
-  fun setAutoEnrichOnline(enabled: Boolean) {
-    viewModelScope.launch { preferencesStore.setAutoEnrichWhenOnline(enabled) }
   }
 
   fun startLanScan(xbdmPort: Int = 730, auroraPort: Int = 9999) {

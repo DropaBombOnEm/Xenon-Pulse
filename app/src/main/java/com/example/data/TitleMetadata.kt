@@ -54,6 +54,8 @@ data class BundledGameInfo(
     /** `platform|date|region` entries. */
     val releaseDates: List<String>,
     val similarGames: List<String>,
+    /** Other catalogue title ids that resolve to this same game (the asset's deduped aliases). */
+    val alternateTitleIds: List<String>,
 ) {
   val screenshotUrls: List<String>
     get() = screenshots.map { "https://images.igdb.com/igdb/image/upload/t_screenshot_med/$it.jpg" }
@@ -176,6 +178,7 @@ object TitleMetadata {
               multiplayer = c[34].trim().ifBlank { null },
               releaseDates = c[35].semicolons(),
               similarGames = c[36].semicolons(),
+              alternateTitleIds = if (c.size > 37) c[37].commas() else emptyList(),
           )
     }
     return map

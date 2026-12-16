@@ -325,7 +325,6 @@ fun XenonPulseRoot(container: AppContainer) {
                 connectionStatus = monitorState.connectionStatus,
                 pollResult = monitorState.pollResult,
                 resolvedGame = monitorState.resolvedGame,
-                isEnrichingGame = monitorState.isEnrichingGame,
                 isLivePollingEnabled = monitorState.isLivePollingEnabled,
                 offlineCatalogCount = monitorState.offlineCatalogCount,
                 onRefreshNow = monitorViewModel::refreshNow,
@@ -337,7 +336,6 @@ fun XenonPulseRoot(container: AppContainer) {
                 },
                 onOpenAddConsole = { showQuickAddConsole = true },
                 onOpenSetupGuide = { showSetupGuide = true },
-                onEnrichCurrentGame = monitorViewModel::enrichCurrentGameOnline,
                 onNavigateToCatalog = { navigateToTab(ROUTE_CATALOG) },
             )
           }
@@ -349,10 +347,7 @@ fun XenonPulseRoot(container: AppContainer) {
             val totalCount by catalogViewModel.totalCount.collectAsStateWithLifecycle()
             val xbox360Count by catalogViewModel.xbox360Count.collectAsStateWithLifecycle()
             val ogXboxCount by catalogViewModel.ogXboxCount.collectAsStateWithLifecycle()
-            val syncProgress by catalogViewModel.syncProgress.collectAsStateWithLifecycle()
-            val lastSyncMs by catalogViewModel.lastSyncMs.collectAsStateWithLifecycle()
             val selectedGame by catalogViewModel.selectedGame.collectAsStateWithLifecycle()
-            val isCachingSingle by catalogViewModel.isCachingSingle.collectAsStateWithLifecycle()
             val enrichProgress by catalogViewModel.enrichProgress.collectAsStateWithLifecycle()
 
             CatalogScreen(
@@ -362,20 +357,13 @@ fun XenonPulseRoot(container: AppContainer) {
                 totalCount = totalCount,
                 xbox360Count = xbox360Count,
                 ogXboxCount = ogXboxCount,
-                syncProgress = syncProgress,
-                lastSyncMs = lastSyncMs,
                 selectedGame = selectedGame,
-                isCachingSingle = isCachingSingle,
                 onSearchChange = catalogViewModel::setSearchQuery,
                 onFilterChange = catalogViewModel::setPlatformFilter,
-                onStartFullSync = catalogViewModel::startFullOfflineSync,
-                onDismissSyncError = catalogViewModel::dismissSyncError,
                 onOpenGameDetail = catalogViewModel::openGameDetail,
                 onCloseGameDetail = catalogViewModel::closeGameDetail,
-                onCacheSelectedDetails = catalogViewModel::cacheSelectedGameDetails,
                 enrichProgress = enrichProgress,
                 onIndexConsole = catalogViewModel::indexConsole,
-                onFetchAllIgdb = catalogViewModel::fetchAllIgdb,
                 onFixNames = catalogViewModel::fixNames,
             )
           }
@@ -403,7 +391,6 @@ fun XenonPulseRoot(container: AppContainer) {
                   consolesViewModel.startLanScan()
                 },
                 onSetPollingInterval = consolesViewModel::setPollingIntervalSeconds,
-                onSetAutoEnrich = consolesViewModel::setAutoEnrichOnline,
                 onOpenSetupGuide = { showSetupGuide = true },
             )
           }
@@ -411,14 +398,11 @@ fun XenonPulseRoot(container: AppContainer) {
           composable(ROUTE_SETTINGS) {
             val discordSettings by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
             val discordStatus by DiscordNative.status.collectAsStateWithLifecycle()
-            val igdbSettings by consolesViewModel.igdbSettings.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 discordSettings = discordSettings,
                 discordStatus = discordStatus,
                 onUpdateDiscord = consolesViewModel::updateDiscord,
-                igdbSettings = igdbSettings,
-                onUpdateIgdb = consolesViewModel::updateIgdb,
             )
           }
         }

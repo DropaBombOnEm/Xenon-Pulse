@@ -100,7 +100,6 @@ fun MonitorScreen(
     connectionStatus: ConnectionStatus,
     pollResult: ConsolePollResult?,
     resolvedGame: GameMetadataEntity?,
-    isEnrichingGame: Boolean,
     isLivePollingEnabled: Boolean,
     offlineCatalogCount: Int,
     onRefreshNow: () -> Unit,
@@ -109,7 +108,6 @@ fun MonitorScreen(
     onOpenLanScan: () -> Unit,
     onOpenAddConsole: () -> Unit,
     onOpenSetupGuide: () -> Unit,
-    onEnrichCurrentGame: () -> Unit,
     onNavigateToCatalog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -171,8 +169,6 @@ fun MonitorScreen(
                 GameHeroCard(
                     poll = pollResult,
                     game = resolvedGame,
-                    isEnrichingGame = isEnrichingGame,
-                    onEnrichCurrentGame = onEnrichCurrentGame,
                 )
               }
               Column(
@@ -187,8 +183,6 @@ fun MonitorScreen(
             GameHeroCard(
                 poll = pollResult,
                 game = resolvedGame,
-                isEnrichingGame = isEnrichingGame,
-                onEnrichCurrentGame = onEnrichCurrentGame,
             )
             GameCapabilitiesAndMetadataCard(poll = pollResult, game = resolvedGame)
             RuntimeAndTelemetryCard(poll = pollResult, telemetry = pollResult.telemetry)
@@ -541,8 +535,6 @@ private fun ConnectionErrorCard(
 private fun GameHeroCard(
     poll: ConsolePollResult,
     game: GameMetadataEntity?,
-    isEnrichingGame: Boolean,
-    onEnrichCurrentGame: () -> Unit,
 ) {
   val platform = game?.resolvedPlatform() ?: if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.UNKNOWN
   val displayTitle =
@@ -621,34 +613,6 @@ private fun GameHeroCard(
         }
       }
 
-      AnimatedVisibility(
-          visible =
-              game == null ||
-                  (game.resolvedPlatform().isIgdbEligible &&
-                      (!game.isDetailsCached || game.boxartUrl.isNullOrBlank())),
-          enter = fadeIn(),
-          exit = fadeOut(),
-      ) {
-        FilledTonalButton(
-            onClick = onEnrichCurrentGame,
-            enabled = !isEnrichingGame,
-            modifier = Modifier.fillMaxWidth().height(44.dp).testTag("enrich_current_game_button"),
-        ) {
-          if (isEnrichingGame) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Fetching IGDB Details…")
-          } else {
-            Icon(
-                imageVector = Icons.Outlined.CloudDownload,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Fetch IGDB Details & Cover")
-          }
-        }
-      }
     }
   }
 }

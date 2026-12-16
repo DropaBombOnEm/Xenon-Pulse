@@ -12,9 +12,16 @@ python build_index.py     # Phase 1: title_index.tsv   (titleId -> platform, nam
 python resolve_batch.py   # Phase 2a: resolved.tsv     (fast batched exact-name pass)
 python resolve_igdb.py    # Phase 2b: resolved.tsv     (per-title fuzzy pass; resumable)
 python resolve_retry.py   # Phase 2c: resolved.tsv     (second chance: wider variants + substring probe)
-python build_asset.py     # Phase 4: writes app/src/main/assets/title_metadata.tsv
+python resolve_details.py # Phase 3:  details.tsv      (ratings, videos, age ratings, screenshots, ...)
+python build_asset.py     # Phase 4: writes app/src/main/assets/title_metadata.tsv (deduped, 38 columns)
+python fetch_descriptions.py  # Phase 4b: x360db write-ups for titles IGDB has no summary for
 python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>.jpg (~10 KB each)
 ```
+
+- `build_asset.py` folds ids that resolve to the same IGDB game into one canonical row (retail,
+  Platinum Hits and region SKUs). The merged ids stay in that row's `alternateTitleIds` column so
+  every id still resolves, and the merge never crosses console or game-type lines (OG / 360 / XBLA /
+  the 5855/5850 Indie block).
 
 - `resolve_retry.py` picks up the ids phase 2 left in `resolution_log.tsv` (2,653 of them) and tries
   harder: name variants with the marks stripped, colon/dash swapped both ways, two-digit years
@@ -33,4 +40,5 @@ python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>
 - `build_asset.py` only accepts matches at or above `CONF_MIN`; everything else keeps the catalogue
   data (x360db developer/publisher/date/genre/boxart or the bundled name).
 
-The IGDB client credentials used here are the same free application as the app's Settings screen.
+The IGDB client credentials are hard-coded in `resolve_igdb.py` (a free twitch.tv app). The app
+never needs them: its catalogue is the bundled asset, so the device requires no credentials or network.

@@ -17,7 +17,7 @@ class TitleMetadataTest {
               "sc1,sc2", "ar1", "vid1,vid2",
               "13|https://xbox.com ; 1|https://example.com", "ESRB|T|Violence ; PEGI|12|",
               "Soulcalibur", "Soulcalibur", "RenderWare", "splitscreen=2,onlinemax=2",
-              "Xbox|Oct 22, 2002|2", "Soulcalibur III ; Soul Blade",
+              "Xbox|Oct 22, 2002|2", "Soulcalibur III ; Soul Blade", "54540086,545400A3",
           )
           .joinToString("\t")
 
@@ -43,6 +43,7 @@ class TitleMetadataTest {
     assertEquals("PEGI" to "12", info.otherAgeRating)
     assertEquals(listOf("Xbox|Oct 22, 2002|2"), info.releaseDates)
     assertEquals(listOf("Soulcalibur III", "Soul Blade"), info.similarGames)
+    assertEquals(listOf("54540086", "545400A3"), info.alternateTitleIds)
     assertEquals("RenderWare", info.engine)
     assertEquals(
         "https://images.igdb.com/igdb/image/upload/t_screenshot_med/sc1.jpg",

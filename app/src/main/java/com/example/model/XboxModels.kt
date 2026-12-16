@@ -9,14 +9,15 @@ enum class ProtocolMode(val label: String) {
 enum class GamePlatform(val badgeLabel: String) {
   XBOX_360("Xbox 360"),
   XBLA("XBLA"),
+  INDIE("Indie"),
   OG_XBOX("OG Xbox"),
   HOMEBREW("Homebrew / Tool"),
   DASHBOARD("Dashboard"),
   UNKNOWN("Unknown Title");
 
-  /** Titles whose rich metadata can come from IGDB (XBLA is an Xbox 360 entry there). */
+  /** Titles whose rich metadata can come from IGDB (XBLA and XBLIG/Indie are Xbox 360 entries there). */
   val isIgdbEligible: Boolean
-    get() = this == OG_XBOX || this == XBOX_360 || this == XBLA
+    get() = this == OG_XBOX || this == XBOX_360 || this == XBLA || this == INDIE
 
   companion object {
     /**
@@ -26,7 +27,12 @@ enum class GamePlatform(val badgeLabel: String) {
      */
     fun fromTitleId(titleId: String?): GamePlatform {
       val tid = titleId?.trim()?.uppercase().orEmpty()
-      return if (tid.startsWith("5841")) XBLA else XBOX_360
+      return when {
+        tid.startsWith("5841") -> XBLA
+        // 5855xxxx is Microsoft's Xbox Live Indie Games block; 5850xxxx is the early XNA set.
+        tid.startsWith("5855") || tid.startsWith("5850") -> INDIE
+        else -> XBOX_360
+      }
     }
   }
 }

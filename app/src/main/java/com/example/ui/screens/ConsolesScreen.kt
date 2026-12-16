@@ -79,7 +79,6 @@ fun ConsolesScreen(
     onClearDiagnostics: () -> Unit,
     onOpenLanScan: () -> Unit,
     onSetPollingInterval: (Int) -> Unit,
-    onSetAutoEnrich: (Boolean) -> Unit,
     onOpenSetupGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -182,26 +181,6 @@ fun ConsolesScreen(
                   )
                 }
               }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Auto-cache active games when online", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = "Automatically saves synopsis & box art for offline LAN use",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                  checked = preferences.autoEnrichWhenOnline,
-                  onCheckedChange = onSetAutoEnrich,
-                  modifier = Modifier.testTag("auto_enrich_switch"),
-              )
             }
 
             OutlinedButton(

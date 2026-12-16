@@ -7,7 +7,6 @@ import com.example.data.ConsoleConnectionRepository
 import com.example.data.GameCatalogRepository
 import com.example.data.local.GameMetadataEntity
 import com.example.data.local.PreferencesStore
-import com.example.model.CatalogSyncProgress
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,9 +37,6 @@ class CatalogViewModel(
   private val _selectedGame = MutableStateFlow<GameMetadataEntity?>(null)
   val selectedGame: StateFlow<GameMetadataEntity?> = _selectedGame.asStateFlow()
 
-  private val _isCachingSingle = MutableStateFlow(false)
-  val isCachingSingle: StateFlow<Boolean> = _isCachingSingle.asStateFlow()
-
   val games: StateFlow<List<GameMetadataEntity>> =
       combine(_searchQuery, _platformFilter) { q, filter -> q to filter }
           .flatMapLatest { (q, filter) -> catalogRepository.observeGames(q, filter) }
@@ -67,13 +63,6 @@ class CatalogViewModel(
           0,
       )
 
-  val syncProgress: StateFlow<CatalogSyncProgress> = catalogRepository.syncProgress
-
-  val lastSyncMs: StateFlow<Long?> =
-      preferencesStore.preferencesFlow
-          .map { it.lastCatalogSyncMs }
-          .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
   val enrichProgress: StateFlow<EnrichProgress> = catalogRepository.enrichProgress
 
   fun indexConsole() {
@@ -81,16 +70,10 @@ class CatalogViewModel(
       val prefs = preferencesStore.preferencesFlow.first()
       val consoles = consoleRepository.savedConsoles.first()
       val active = consoles.firstOrNull { it.id == prefs.activeConsoleId } ?: consoles.firstOrNull()
-      if (active == null) {
-        catalogRepository.setEnrichError("No console saved — add one in the Consoles tab first")
-      } else {
+      if (active != null) {
         catalogRepository.indexConsoleContents(active.ipAddress, active.xbdmPort)
       }
     }
-  }
-
-  fun fetchAllIgdb() {
-    viewModelScope.launch { catalogRepository.enrichConsoleWithIgdb() }
   }
 
   fun fixNames() {
@@ -105,32 +88,12 @@ class CatalogViewModel(
     _platformFilter.value = platform
   }
 
-  fun startFullOfflineSync() {
-    viewModelScope.launch { catalogRepository.downloadFullOfflineCatalog() }
-  }
-
-  fun dismissSyncError() {
-    catalogRepository.clearSyncError()
-  }
-
   fun openGameDetail(game: GameMetadataEntity) {
     _selectedGame.value = game
   }
 
   fun closeGameDetail() {
     _selectedGame.value = null
-  }
-
-  fun cacheSelectedGameDetails() {
-    val current = _selectedGame.value ?: return
-    viewModelScope.launch {
-      _isCachingSingle.value = true
-      val enriched = catalogRepository.enrichSingleGameOnline(current.titleId)
-      if (enriched != null) {
-        _selectedGame.value = enriched
-      }
-      _isCachingSingle.value = false
-    }
   }
 
   companion object {
