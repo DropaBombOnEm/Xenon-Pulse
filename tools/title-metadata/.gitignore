@@ -16,3 +16,4 @@ __pycache__/
 retry_pruned.tsv
 descriptions.tsv
 og_mobcats.tsv
+no_igdb_titles.tsv

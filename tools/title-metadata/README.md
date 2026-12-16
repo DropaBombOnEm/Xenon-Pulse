@@ -30,6 +30,10 @@ python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>
   Platinum Hits and region SKUs). The merged ids stay in that row's `alternateTitleIds` column so
   every id still resolves, and the merge never crosses console or game-type lines (OG / 360 / XBLA /
   the 5855/5850 Indie block).
+- `_recover_igdb.py [indie]` is the last-chance pass for the unmatched retail titles: it probes
+  IGDB's `name` **and** `alternative_names` with the catalogue's distinctive word phrases, so
+  mangled spellings ("Assassins CreedIV Black Flag") and regional titles resolve to their real
+  entry (148 of 436 found on the first sweep). Recovered rows append to `resolved.tsv`.
 
 - `resolve_retry.py` picks up the ids phase 2 left in `resolution_log.tsv` (2,653 of them) and tries
   harder: name variants with the marks stripped, colon/dash swapped both ways, two-digit years

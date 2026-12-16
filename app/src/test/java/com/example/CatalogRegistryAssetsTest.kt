@@ -60,7 +60,7 @@ class CatalogRegistryAssetsTest {
   fun `bundled title metadata ships for the whole library`() {
     val metadata = TitleMetadata.parse(assetLines("title_metadata.tsv"))
 
-    assertEquals(7021, metadata.size)
+    assertEquals(6981, metadata.size)
     // Every row keeps a name + platform even when IGDB had no match.
     val og = metadata["4E4D0003"]!!
     assertEquals("11", og.platform)
