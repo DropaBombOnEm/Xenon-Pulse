@@ -29,7 +29,7 @@ class CatalogRegistryAssetsTest {
   fun `every curated IGDB pin ships and parses`() {
     val pins = TitleIgdbPins.parse(assetLines("title_igdb_pins.tsv"))
 
-    assertEquals(57, pins.size)
+    assertEquals(64, pins.size)
     assertEquals(227989L, pins["4E4D0003"]!!.igdbGameId)
     assertEquals(5856L, pins["43430005"]!!.igdbGameId)
     assertEquals(5750L, pins["58490004"]!!.igdbGameId)
@@ -60,7 +60,7 @@ class CatalogRegistryAssetsTest {
   fun `bundled title metadata ships for the whole library`() {
     val metadata = TitleMetadata.parse(assetLines("title_metadata.tsv"))
 
-    assertEquals(7001, metadata.size)
+    assertEquals(6998, metadata.size)
     // Every row keeps a name + platform even when IGDB had no match.
     val og = metadata["4E4D0003"]!!
     assertEquals("11", og.platform)
