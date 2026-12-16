@@ -120,6 +120,20 @@ def title_game_type(title_id, platform):
     return "PLATFORM:" + platform
 
 
+def name_key(value):
+    return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
+
+
+def name_similarity(a, b):
+    """0 = unrelated, 1 = one contains the other, 2 = identical (ignoring punctuation)."""
+    na, nb = name_key(a), name_key(b)
+    if na and na == nb:
+        return 2
+    if na and nb and (na in nb or nb in na):
+        return 1
+    return 0
+
+
 def dedupe_key(row):
     """Same IGDB id or, for IGDB-less rows, the same normalised name + type + year."""
     if row["igdbId"]:
@@ -158,7 +172,8 @@ def main():
     for cols in index:
         if len(cols) < 9:
             continue
-        row = {"titleId": cols[0].upper(), "platform": cols[1], "igdbId": "", "name": cols[2],
+        row = {"titleId": cols[0].upper(), "platform": cols[1], "igdbId": "",
+               "catalogueName": cols[2], "name": cols[2],
                "developer": cols[3], "publisher": cols[4], "releaseDate": cols[5],
                "genres": cols[6], "themes": "", "gameModes": "", "perspectives": "",
                "platforms": "", "keywords": "", "altTitles": "", "rating": "", "coverUrl": cols[7],
@@ -220,12 +235,25 @@ def main():
         if existing is None:
             canonical[key] = row
             order.append(row)
+            continue
+        merged += 1
+        # Regional id-spellings that resolve to the same IGDB game share one row; the canonical
+        # one should be the id whose own name best matches IGDB (the mainstream/USA spelling), so
+        # a Japanese or PAL disc folds into its USA counterpart instead of leading the listing.
+        canonical_row, folded = existing, row
+        if (existing["igdbId"] and row["igdbId"] == existing["igdbId"] and res and res[2] and
+                name_similarity(row["catalogueName"], res[2]) >
+                name_similarity(existing["catalogueName"], res[2])):
+            canonical_row, folded = row, existing
+            canonical[key] = canonical_row
+            order[order.index(existing)] = canonical_row
+        if canonical_row["alternateTitleIds"]:
+            canonical_row["alternateTitleIds"] += "," + folded["titleId"]
         else:
-            merged += 1
-            if existing["alternateTitleIds"]:
-                existing["alternateTitleIds"] += "," + row["titleId"]
-            else:
-                existing["alternateTitleIds"] = row["titleId"]
+            # A swapped-in canonical takes over the alternates the previous canonical had
+            # already accumulated (the folded row may itself be one of those alternates' home).
+            prior = folded["alternateTitleIds"] + "," if folded["alternateTitleIds"] else ""
+            canonical_row["alternateTitleIds"] = prior + folded["titleId"]
     for row in order:
         out.write("\t".join([str(row[c]).replace("\t", " ") for c in COLUMNS]) + "\n")
     out.close()

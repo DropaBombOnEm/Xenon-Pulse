@@ -133,38 +133,48 @@ def probe(name, want_year, tok):
     return games
 
 
-def best_of(pool, name, want_year, plat):
+def best_of(pool, names, want_year, plat):
     best = None
     for game in pool:
         penalty = 0 if plat in rig.platform_ids(game) else 8
-        score = rig.score_candidate(game, name, want_year) - penalty
+        score = max((rig.score_candidate(game, n, want_year) for n in names), default=-20) - penalty
+        if score < SCORE_MIN and rig.known_name_hit(game, names):
+            score = SCORE_MIN
         if best is None or score > best[0]:
             best = (score, game)
     return best
 
 
-def resolve_one(plat, name, want_year, tok):
-    """Search with the wider variants, then the substring probe, then an exact name match."""
+def resolve_one(plat, names, want_year, tok):
+    """Search with the wider variants, then the substring probe, then an exact name match.
+    names[0] is the mainstream (USA-priority) spelling; the rest are regional alternates the
+    index carries for OG ids (so a Japanese/PAL disc lands on the same entry as its USA self)."""
     best = None
+    name = names[0]
 
     def consider(candidate):
         nonlocal best
         if candidate and (best is None or candidate[0] > best[0]):
             best = candidate
 
-    for variant in retry_variants(name)[:3]:
-        pool = rig.query('search "' + variant.replace('"', "") + '"; ' + rig.FIELDS + " limit 10;", tok)
-        candidate = best_of(pool, name, want_year, plat)
-        if candidate and candidate[0] >= SCORE_MIN:
+    for probe_name in names[:3]:
+        for variant in retry_variants(probe_name)[:3]:
+            pool = rig.query('search "' + variant.replace('"', "") + '"; ' + rig.FIELDS + " limit 10;", tok)
+            candidate = best_of(pool, names, want_year, plat)
+            if candidate and candidate[0] >= SCORE_MIN:
+                return candidate
+            consider(candidate)
+        candidate = best_of(probe(probe_name, want_year, tok), names, want_year, plat)
+        if candidate and candidate[0] >= PROBE_MIN:
             return candidate
-        consider(candidate)
-    candidate = best_of(probe(name, want_year, tok), name, want_year, plat)
-    if candidate and candidate[0] >= PROBE_MIN:
-        return candidate
     pool = rig.query(rig.FIELDS + ' where name = "' + strip_marks(name).replace('"', "") +
                      '"; limit 5;', tok)
-    consider(best_of(pool, name, want_year, plat))
-    return best if best and best[0] >= SCORE_MIN else None
+    consider(best_of(pool, names, want_year, plat))
+    if best and best[0] >= SCORE_MIN:
+        return best
+    if best and rig.known_name_hit(best[1], names):
+        return (max(best[0], SCORE_MIN), best[1])
+    return None
 
 
 def already_matched():
@@ -216,8 +226,11 @@ def main():
         tid, plat, name = cols[0].upper(), int(cols[1]), cols[2]
         date = cols[5]
         want_year = int(date[:4]) if len(date) >= 4 and date[:4].isdigit() else 0
+        names = [name]
+        if len(cols) > 9:
+            names += [a.strip() for a in cols[9].split(";") if a.strip() and a.strip() != name]
         try:
-            found = resolve_one(plat, name, want_year, tok)
+            found = resolve_one(plat, names, want_year, tok)
         except Exception as error:
             log.write("%s\tERROR\t%s\t%s\n" % (tid, error, name))
             log.flush()

@@ -34,8 +34,14 @@ def main():
         import csv
         with open(OUT, encoding="utf-8") as handle:
             for row in csv.reader(handle, delimiter="\t"):
-                if row:
-                    done.add(row[0].upper())
+                # Only rows the asset would actually keep count as done; a stale weak row would
+                # otherwise block a later, better resolution (e.g. when regional alternates land).
+                if row and len(row) >= 20:
+                    try:
+                        if float(row[19]) >= 55:
+                            done.add(row[0].upper())
+                    except ValueError:
+                        pass
     pending = [r for r in rows if r[0].upper() not in done]
     print("index:", len(rows), "done:", len(done), "pending:", len(pending))
 

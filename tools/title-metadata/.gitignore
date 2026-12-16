@@ -15,3 +15,4 @@ pipeline.log
 __pycache__/
 retry_pruned.tsv
 descriptions.tsv
+og_mobcats.tsv

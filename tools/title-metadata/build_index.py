@@ -7,7 +7,7 @@ the x360db games.json catalogue, the curated title corrections and the curated
 IGDB pins into one row per title id:
 
     titleId <TAB> igdbPlatform <TAB> name <TAB> developer <TAB> publisher
-            <TAB> releaseDate <TAB> genres <TAB> boxartUrl <TAB> source
+            <TAB> releaseDate <TAB> genres <TAB> boxartUrl <TAB> source <TAB> altNames
 
 Output: title_index.tsv (tab separated).
 """
@@ -20,6 +20,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.normpath(os.path.join(ROOT, "..", "..", "app", "src", "main", "assets"))
 OUT = os.path.join(ROOT, "title_index.tsv")
+OG_MOBCATS = os.path.join(ROOT, "og_mobcats.tsv")
 X360DB = "https://raw.githubusercontent.com/xenia-manager/x360db/main/games.json"
 
 DISC_RE = re.compile(r"\s*\(Disc\s+[0-9A-Za-z]+\)\s*", re.IGNORECASE)
@@ -72,7 +73,7 @@ def main():
         tid = tid.upper()
         row = index.setdefault(tid, {"id": tid, "platform": 11, "name": "", "developer": "",
                                      "publisher": "", "date": "", "genres": "", "boxart": "",
-                                     "source": ""})
+                                     "source": "", "alts": ""})
         for key, value in kw.items():
             if value:
                 row[key] = value
@@ -129,6 +130,28 @@ def main():
         og_ids.add(tid)
         put(tid, platform=11, name=strip_junk(cols[0]), source="oglist")
 
+    # --- MobCats Original Xbox DB (og_mobcats.tsv from import_mobcats.py): every OG id gets its
+    # mainstream (USA-priority) name, a publisher/date when nothing else supplied one, and the
+    # regional alternate spellings the IGDB resolvers probe so a Japanese/PAL disc maps to the
+    # same game as its USA self instead of staying an unidentified listing.
+    mobcats_ids = 0
+    for cols in load_tsv(OG_MOBCATS):
+        if len(cols) < 2 or not is_title_id(cols[0]):
+            continue
+        tid = cols[0].upper()
+        mobcats_ids += 1
+        if tid not in index or not index[tid]["name"]:
+            put(tid, platform=11, name=strip_junk(cols[1]),
+                publisher=(cols[2] if len(cols) > 2 else "").strip(),
+                date=(cols[4] if len(cols) > 4 else "").strip(), source="og-mobcats")
+        if tid in index:
+            if not index[tid]["publisher"] and len(cols) > 2:
+                index[tid]["publisher"] = (cols[2] or "").strip()
+            if not index[tid]["date"] and len(cols) > 4:
+                index[tid]["date"] = (cols[4] or "").strip()
+            if len(cols) > 7:
+                index[tid]["alts"] = (cols[7] or "").strip()
+
     # --- curated corrections win over every bundled spelling
     for cols in load_tsv(os.path.join(ASSETS, "title_corrections.tsv")):
         if len(cols) >= 2 and is_title_id(cols[0]) and cols[1]:
@@ -145,19 +168,20 @@ def main():
 
     with open(OUT, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("# titleId\tigdbPlatform\tname\tdeveloper\tpublisher\t"
-                     "releaseDate\tgenres\tboxartUrl\tsource\n")
+                     "releaseDate\tgenres\tboxartUrl\tsource\taltNames\n")
         for tid in sorted(index):
             row = index[tid]
             handle.write("\t".join([
                 tid, str(row["platform"]), row["name"], row["developer"], row["publisher"],
-                row["date"], row["genres"], row["boxart"], row["source"],
+                row["date"], row["genres"], row["boxart"], row["source"], row["alts"],
             ]) + "\n")
 
     named = sum(1 for r in index.values() if r["name"])
     rich = sum(1 for r in index.values() if r["developer"] or r["date"])
     print("total ids:", len(index))
     print("  with a name:", named)
-    print("  og ids:", len(og_ids), "| x360db ids:", len(x360_ids),
+    print("  og ids:", len(og_ids), "| mobcats-covered og ids:", mobcats_ids,
+          "| x360db ids:", len(x360_ids),
           "| csv-only ids:", len(set(csv_names) - x360_ids))
     print("  og/x360db overlap:", len(og_ids & x360_ids))
     print("  curated pins carried:", len(pins))

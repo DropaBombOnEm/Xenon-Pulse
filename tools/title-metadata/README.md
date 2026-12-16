@@ -8,6 +8,7 @@ so the catalogue is fully populated offline, without IGDB credentials.
 Run in order (Python 3, no third-party packages):
 
 ```
+python import_mobcats.py  # Phase 1a: og_mobcats.tsv + xbox_original_titles.tsv (MobCats DB: USA-priority OG list)
 python build_index.py     # Phase 1: title_index.tsv   (titleId -> platform, name, catalogue fields)
 python resolve_batch.py   # Phase 2a: resolved.tsv     (fast batched exact-name pass)
 python resolve_igdb.py    # Phase 2b: resolved.tsv     (per-title fuzzy pass; resumable)
@@ -18,6 +19,13 @@ python fetch_descriptions.py  # Phase 4b: x360db write-ups for titles IGDB has n
 python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>.jpg (~10 KB each)
 ```
 
+- `import_mobcats.py` reads the author's `MobCatsOGXboxTitleIDs.db` (Original Xbox XBE registry)
+  and makes it the canonical OG source: it merges the unknown title ids into the bundled
+  `xbox_original_titles.tsv`, refreshes the legacy `(NTSC)`-suffixed names with the USA-priority
+  spelling, and writes `og_mobcats.tsv` with every OG id's **regional alternate names**. The IGDB
+  resolvers search those alternates and accept a hit whose IGDB `alternative_names` match, so a
+  Japanese/PAL disc resolves to the same game as its USA self (and folds into the same row at
+  build time) instead of showing as a separate unidentified listing.
 - `build_asset.py` folds ids that resolve to the same IGDB game into one canonical row (retail,
   Platinum Hits and region SKUs). The merged ids stay in that row's `alternateTitleIds` column so
   every id still resolves, and the merge never crosses console or game-type lines (OG / 360 / XBLA /

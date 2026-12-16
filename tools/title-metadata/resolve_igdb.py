@@ -151,6 +151,34 @@ def year_of(game):
     return time.gmtime(ts).tm_year if ts else 0
 
 
+def norm(value):
+    return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
+
+
+def known_name_hit(game, names):
+    """True when the candidate's IGDB name (or one of its alternative_names) is any of the
+    known names for our title id. This is what maps a Japanese/PAL release that IGDB lists under
+    a regional alias onto the same entry as its USA self (e.g. the JP *Crash Bandicoot 4:
+    Sakuretsu! Majin Power* rows land on *The Wrath of Cortex*)."""
+    cand = norm(game.get("name") or "")
+    alts = {norm(alt.get("name") or "") for alt in (game.get("alternative_names") or [])}
+    for known in names:
+        nk = norm(known)
+        if nk and (nk == cand or nk in alts):
+            return True
+    return False
+
+
+def score_names(game, names, want_year):
+    """Best similarity against any of the title's known names; a known-name hit raises a
+    regional release into the accept band so build_asset keeps it (it merges into the main
+    listing there)."""
+    score = max((score_candidate(game, n, want_year) for n in names), default=0)
+    if score < 55 and known_name_hit(game, names):
+        score = 55
+    return score
+
+
 def variants(name):
     out = [name]
     without_year = re.sub(r"\s+(?:19|20)\d{2}$", "", name).strip()
@@ -198,8 +226,14 @@ def main():
     if not fresh:
         with open(OUT, encoding="utf-8") as handle:
             for row in csv.reader(handle, delimiter="\t"):
-                if row:
-                    done.add(row[0].upper())
+                # Only rows the asset would actually keep count as done; a stale weak row would
+                # otherwise block a later, better resolution (e.g. when regional alternates land).
+                if row and len(row) >= 20:
+                    try:
+                        if float(row[19]) >= 55:
+                            done.add(row[0].upper())
+                    except ValueError:
+                        pass
     todo = [r for r in index if r[0].upper() not in done]
     limit = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     if limit:
@@ -227,28 +261,37 @@ def main():
         name = cols[2]
         date = cols[5]
         want_year = int(date[:4]) if len(date) >= 4 and date[:4].isdigit() else 0
+        probes = [name]
+        if len(cols) > 9:
+            probes += [a.strip() for a in cols[9].split(";") if a.strip() and a.strip() != name]
         row = None
         try:
             if tid in pins:
                 games = call(FIELDS + " where id = " + pins[tid] + "; limit 1;")
             else:
                 games = []
-                for variant in variants(name):
-                    pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
-                    games = [g for g in pool if plat in platform_ids(g)]
+                for probe in probes:
+                    for variant in variants(probe):
+                        pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
+                        games = [g for g in pool if plat in platform_ids(g)]
+                        if games:
+                            break
                     if games:
                         break
                 if not games:
                     # The catalogue mis-platforms some entries (OG titles inside the 360 list and
                     # vice versa), so a second, unfiltered pass is allowed to rescue them.
-                    for variant in variants(name)[:2]:
-                        pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
-                        if pool:
-                            games = pool
+                    for probe in probes[:2]:
+                        for variant in variants(probe)[:2]:
+                            pool = call('search "' + variant.replace('"', "") + '"; ' + FIELDS + " limit 10;")
+                            if pool:
+                                games = pool
+                                break
+                        if games:
                             break
             if games:
-                best = max(games, key=lambda g: score_candidate(g, name, want_year))
-                row = to_row(tid, best, score_candidate(best, name, want_year))
+                best = max(games, key=lambda g: score_names(g, probes, want_year))
+                row = to_row(tid, best, score_names(best, probes, want_year))
         except Exception as error:
             log.write(tid + "\tERROR\t" + str(error) + "\n")
             log.flush()
