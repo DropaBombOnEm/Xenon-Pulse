@@ -1,4 +1,4 @@
-*.iml
+﻿*.iml
 .gradle
 .kotlin
 /local.properties
@@ -20,3 +20,4 @@ debug.keystore
 buildlog.txt
 testlog.txt
 *.log
+/xenon-pulse-offline-catalog.apk
