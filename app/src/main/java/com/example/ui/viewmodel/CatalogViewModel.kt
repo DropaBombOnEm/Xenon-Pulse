@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class CatalogViewMode { LIBRARY, CATALOG }
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogViewModel(
     private val catalogRepository: GameCatalogRepository,
@@ -33,13 +35,21 @@ class CatalogViewModel(
 
   private val _platformFilter = MutableStateFlow<GamePlatform?>(null)
   val platformFilter: StateFlow<GamePlatform?> = _platformFilter.asStateFlow()
+  /** Whether the Library tab shows your indexed games (default) or the full bundled catalogue. */
+  private val _viewMode = MutableStateFlow(CatalogViewMode.LIBRARY)
+  val viewMode: StateFlow<CatalogViewMode> = _viewMode.asStateFlow()
 
   private val _selectedGame = MutableStateFlow<GameMetadataEntity?>(null)
   val selectedGame: StateFlow<GameMetadataEntity?> = _selectedGame.asStateFlow()
 
   val games: StateFlow<List<GameMetadataEntity>> =
-      combine(_searchQuery, _platformFilter) { q, filter -> q to filter }
-          .flatMapLatest { (q, filter) -> catalogRepository.observeGames(q, filter) }
+      combine(_viewMode, _searchQuery, _platformFilter) { mode, q, filter -> Triple(mode, q, filter) }
+          .flatMapLatest { (mode, q, filter) ->
+            when (mode) {
+              CatalogViewMode.LIBRARY -> catalogRepository.observeInstalledGames(q, filter)
+              CatalogViewMode.CATALOG -> catalogRepository.observeGames(q, filter)
+            }
+          }
           .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
   val totalCount: StateFlow<Int> =
@@ -63,6 +73,13 @@ class CatalogViewModel(
           0,
       )
 
+  val installedCount: StateFlow<Int> =
+      catalogRepository.installedCount.stateIn(
+          viewModelScope,
+          SharingStarted.WhileSubscribed(5000),
+          0,
+      )
+
   val enrichProgress: StateFlow<EnrichProgress> = catalogRepository.enrichProgress
 
   fun indexConsole() {
@@ -80,8 +97,16 @@ class CatalogViewModel(
     viewModelScope.launch { catalogRepository.repairTitles() }
   }
 
+  fun retryUnresolved() {
+    viewModelScope.launch { catalogRepository.retryUnresolved() }
+  }
+
   fun setSearchQuery(query: String) {
     _searchQuery.value = query
+  }
+
+  fun setViewMode(mode: CatalogViewMode) {
+    _viewMode.value = mode
   }
 
   fun setPlatformFilter(platform: GamePlatform?) {

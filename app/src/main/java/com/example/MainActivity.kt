@@ -347,6 +347,8 @@ fun XenonPulseRoot(container: AppContainer) {
             val totalCount by catalogViewModel.totalCount.collectAsStateWithLifecycle()
             val xbox360Count by catalogViewModel.xbox360Count.collectAsStateWithLifecycle()
             val ogXboxCount by catalogViewModel.ogXboxCount.collectAsStateWithLifecycle()
+            val viewMode by catalogViewModel.viewMode.collectAsStateWithLifecycle()
+            val installedCount by catalogViewModel.installedCount.collectAsStateWithLifecycle()
             val selectedGame by catalogViewModel.selectedGame.collectAsStateWithLifecycle()
             val enrichProgress by catalogViewModel.enrichProgress.collectAsStateWithLifecycle()
 
@@ -357,6 +359,9 @@ fun XenonPulseRoot(container: AppContainer) {
                 totalCount = totalCount,
                 xbox360Count = xbox360Count,
                 ogXboxCount = ogXboxCount,
+                viewMode = viewMode,
+                onViewModeChange = catalogViewModel::setViewMode,
+                installedCount = installedCount,
                 selectedGame = selectedGame,
                 onSearchChange = catalogViewModel::setSearchQuery,
                 onFilterChange = catalogViewModel::setPlatformFilter,
@@ -365,6 +370,7 @@ fun XenonPulseRoot(container: AppContainer) {
                 enrichProgress = enrichProgress,
                 onIndexConsole = catalogViewModel::indexConsole,
                 onFixNames = catalogViewModel::fixNames,
+                onRetryUnresolved = catalogViewModel::retryUnresolved,
             )
           }
 

@@ -25,6 +25,13 @@ private const val IDLE_TITLE_ID = "00000000"
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
 private const val BUNDLED_SEED_VERSION = 12
 
+/** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
+private const val INDEX_PASSES = 3
+private const val HEADER_RETRY_ATTEMPTS = 3
+private const val HEADER_RETRY_DELAY_MS = 400L
+private const val DIRLIST_ATTEMPTS = 3
+private const val DIRLIST_RETRY_DELAY_MS = 500L
+
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =
     XbdmClient.normalizeTitleId(rawTitleId) == IDLE_TITLE_ID
@@ -57,6 +64,7 @@ class GameCatalogRepository(
   val totalCatalogCount: Flow<Int> = gameDao.observeTotalCount()
   val ogXboxCount: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.OG_XBOX.name)
   val xbox360Count: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.XBOX_360.name)
+  val installedCount: Flow<Int> = gameDao.observeInstalledTotalCount()
 
   suspend fun ensureSystemTitlesSeeded() {
     // Older builds cached a bogus "Unknown Game" row for the idle title id; drop it once.
@@ -131,6 +139,9 @@ class GameCatalogRepository(
 
   fun observeGames(query: String, platformFilter: GamePlatform?): Flow<List<GameMetadataEntity>> =
       gameDao.observeFilteredGames(query = query.trim(), platform = platformFilter?.name)
+
+  fun observeInstalledGames(query: String, platformFilter: GamePlatform?): Flow<List<GameMetadataEntity>> =
+      gameDao.observeInstalledGames(query = query.trim(), platform = platformFilter?.name)
 
   suspend fun getByTitleId(titleId: String): GameMetadataEntity? {
     val normalized = XbdmClient.normalizeTitleId(titleId) ?: return null
@@ -296,6 +307,13 @@ class GameCatalogRepository(
   private val _enrichProgress = MutableStateFlow(EnrichProgress())
   val enrichProgress: StateFlow<EnrichProgress> = _enrichProgress.asStateFlow()
 
+  /** One candidate folder found while indexing: known title id (Content bucket), folder name, OG Xbox?. */
+  private data class IndexCandidate(val givenId: String?, val name: String, val isOg: Boolean)
+  private data class IndexSession(val ip: String, val port: Int, val unresolved: List<IndexCandidate>)
+
+  /** Leftovers from the last Index Console pass, kept for the Retry Unresolved button (null = none pending). */
+  private var _lastUnresolved: IndexSession? = null
+
   private val systemTitleIds = SystemTitleRegistry.systemEntries.map { it.titleId }.toSet()
 
   /**
@@ -306,22 +324,23 @@ class GameCatalogRepository(
   suspend fun indexConsoleContents(ip: String, xbdmPort: Int): Int =
       withContext(Dispatchers.IO) {
         _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing installed titles…")
+        // XBDM dir listings can fail mid-response on busy consoles: retry a bounded number of times so
+        // one run doesn't silently drop a whole bucket (the old "tap Index Console ten times" loop).
         val contentIds =
-            xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Content\\0000000000000000")
+            listDirectoryWithRetry(ip, xbdmPort, "Hdd:\\Content\\0000000000000000")
                 .filter { isIndexableGameId(it) }
         _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing Games folder…")
-        val gamesEntries = xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Games")
+        val gamesEntries = listDirectoryWithRetry(ip, xbdmPort, "Hdd:\\Games")
         _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Listing Original Xbox games…")
-        val ogEntries = xbdmClient.listDirectory(ip, xbdmPort, "Hdd:\\Games (OG Xbox)")
+        val ogEntries = listDirectoryWithRetry(ip, xbdmPort, "Hdd:\\Games (OG Xbox)")
 
-        // (titleId?, name, isOgXbox)
-        val candidates = mutableListOf<Triple<String?, String, Boolean>>()
-        for (id in contentIds) candidates += Triple(id, "Title $id", false)
-        for (e in gamesEntries) {
-          if (e.matches(Regex("[0-9A-F]{8}"))) candidates += Triple(e, "Title $e", false)
-          else candidates += Triple(null, e, false)
+        val candidates = mutableListOf<IndexCandidate>()
+        for (id in contentIds) candidates += IndexCandidate(givenId = id, name = "Title $id", isOg = false)
+        for (entry in gamesEntries) {
+          if (entry.matches(Regex("[0-9A-F]{8}"))) candidates += IndexCandidate(givenId = entry, name = "Title $entry", isOg = false)
+          else candidates += IndexCandidate(givenId = null, name = entry, isOg = false)
         }
-        for (e in ogEntries) candidates += Triple(null, e, true)
+        for (entry in ogEntries) candidates += IndexCandidate(givenId = null, name = entry, isOg = true)
 
         if (candidates.isEmpty()) {
           _enrichProgress.value =
@@ -331,57 +350,164 @@ class GameCatalogRepository(
 
         // The bundled asset knows every title id's canonical row, so indexing needs no network.
         val bundledNames = TitleMetadata.all(context)
+        // Remove any "OG:<name>" fallback rows a previous pass produced before ids were resolvable.
+        gameDao.deleteSyntheticOgRows()
 
         var added = 0
         val total = candidates.size
-        // Remove any "OG:<name>" fallback rows a previous pass produced before ids were resolvable.
-        gameDao.deleteSyntheticOgRows()
-        candidates.forEachIndexed { index, (givenId, name, isOg) ->
-          val resolvedId =
-              givenId
-                  ?: if (isOg) {
-                    GameTitleRegistry.titleIdForName(context, name)
-                        ?: xbdmClient.readXbeTitleId(ip, xbdmPort, "Hdd:\\Games (OG Xbox)\\$name\\default.xbe")
-                  } else {
-                    readXexTitleId(ip, xbdmPort, "Hdd:\\Games\\$name\\default.xex")
-                  }
-          // An empty folder (or one whose header can't be read) is not an installed game — skip it.
-          if (resolvedId == null) return@forEachIndexed
-          val platform = if (isOg) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(resolvedId)
-          val registryName = GameTitleRegistry.nameFor(context, resolvedId)
-          val existing = gameDao.findByTitleId(resolvedId)
-          val described = bundledNames[resolvedId]
-          // Prefer the curated bundled name over x360db's raw XEX spelling ("Assassins CreedIV").
-          val displayTitle =
-              registryName
-                  ?: if (name.startsWith("Title ")) {
-                    described?.title?.let { GameTitleNormalizer.normalize(it) } ?: name
-                  } else {
-                    GameTitleNormalizer.normalize(described?.title ?: name)
-                  }
-          val row =
-              when {
-                existing != null ->
-                    existing.copy(installedOnConsole = true, title = registryName ?: existing.title)
-                described != null ->
-                    described.toCatalogEntity(resolvedId, installed = true)
-                        .copy(title = displayTitle, platform = platform.name)
-                else ->
-                    GameMetadataEntity(
-                        titleId = resolvedId,
-                        title = displayTitle,
-                        platform = platform.name,
-                        installedOnConsole = true,
-                        sourceTag = "CONSOLE",
-                    )
+        // Header reads over LAN are transiently flaky, so unresolved titles are retried in-process and
+        // the whole pass repeats over whatever is left - one tap replaces the rerun-until-sticky loop.
+        var remaining: List<IndexCandidate> = candidates
+        var pass = 0
+        while (remaining.isNotEmpty() && pass < INDEX_PASSES) {
+          if (pass > 0) {
+            _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Retrying unresolved (pass ${pass + 1}/$INDEX_PASSES)…")
+          }
+          val (passAdded, rest) = resolvePass(ip, xbdmPort, remaining, bundledNames)
+          added += passAdded
+          remaining = rest
+          pass++
+        }
+        _lastUnresolved = IndexSession(ip = ip, port = xbdmPort, unresolved = remaining)
+        _enrichProgress.value =
+            EnrichProgress(
+                stageLabel = indexSummary(added, remaining),
+                done = total,
+                total = total,
+                unresolvedCount = remaining.size,
+            )
+        added
+      }
+
+  /** One resolution pass over [candidates]; returns (rows inserted, still-unresolved candidates). */
+  private suspend fun resolvePass(
+      ip: String,
+      port: Int,
+      candidates: List<IndexCandidate>,
+      bundledNames: Map<String, BundledGameInfo>,
+  ): Pair<Int, List<IndexCandidate>> {
+    var added = 0
+    val unresolved = mutableListOf<IndexCandidate>()
+    candidates.forEachIndexed { index, candidate ->
+      val resolvedId = resolveCandidateId(ip, port, candidate)
+      if (resolvedId == null) {
+        // Keep it for the next pass instead of silently dropping the game from the user's library.
+        unresolved += candidate
+        return@forEachIndexed
+      }
+      val platform = if (candidate.isOg) GamePlatform.OG_XBOX else GamePlatform.fromTitleId(resolvedId)
+      val registryName = GameTitleRegistry.nameFor(context, resolvedId)
+      val existing = gameDao.findByTitleId(resolvedId)
+      val described = bundledNames[resolvedId]
+      // Prefer the curated bundled name over x360db's raw XEX spelling ("Assassins CreedIV").
+      val displayTitle =
+          registryName
+              ?: if (candidate.name.startsWith("Title ")) {
+                described?.title?.let { GameTitleNormalizer.normalize(it) } ?: candidate.name
+              } else {
+                GameTitleNormalizer.normalize(described?.title ?: candidate.name)
               }
-          if (existing == null) added++
-          gameDao.upsert(row)
+      val row =
+          when {
+            existing != null -> existing.copy(installedOnConsole = true, title = registryName ?: existing.title)
+            described != null ->
+                described.toCatalogEntity(resolvedId, installed = true)
+                    .copy(title = displayTitle, platform = platform.name)
+            else ->
+                GameMetadataEntity(
+                    titleId = resolvedId,
+                    title = displayTitle,
+                    platform = platform.name,
+                    installedOnConsole = true,
+                    sourceTag = "CONSOLE",
+                )
+          }
+      if (existing == null) added++
+      gameDao.upsert(row)
+      _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = candidate.name, done = index + 1, total = candidates.size)
+    }
+    return added to unresolved
+  }
+
+  private suspend fun resolveCandidateId(ip: String, port: Int, candidate: IndexCandidate): String? {
+    if (candidate.givenId != null) return candidate.givenId
+    return if (candidate.isOg) {
+      GameTitleRegistry.titleIdForName(context, candidate.name)
+          ?: repeatHeaderRead { xbdmClient.readXbeTitleId(ip, port, "Hdd:\\Games (OG Xbox)\\${candidate.name}\\default.xbe") }
+    } else {
+      repeatHeaderRead { readXexTitleId(ip, port, "Hdd:\\Games\\${candidate.name}\\default.xex") }
+    }
+  }
+
+  /** A null is both "unreadable" and "failed": give the read a couple more attempts before giving up. */
+  private suspend fun repeatHeaderRead(read: () -> String?): String? {
+    repeat(HEADER_RETRY_ATTEMPTS) { attempt ->
+      val id = read()
+      if (id != null) return id
+      if (attempt < HEADER_RETRY_ATTEMPTS - 1) delay(HEADER_RETRY_DELAY_MS)
+    }
+    return null
+  }
+
+  /** One-line summary shown in the header card once indexing finishes (kept short for the card). */
+  private fun indexSummary(added: Int, unresolved: List<IndexCandidate>): String {
+    val base = "Indexed $added new title(s)"
+    if (unresolved.isEmpty()) return base
+    val names = unresolved.take(3).joinToString(", ") { it.name }
+    val more = unresolved.size - 3
+    return "$base • ${unresolved.size} unresolved (${names}${if (more > 0) ", +$more more" else ""})"
+  }
+
+  /** XBDM directory listings can fail mid-response on busy consoles; retry a bounded number of times. */
+  private suspend fun listDirectoryWithRetry(ip: String, port: Int, path: String): List<String> {
+    repeat(DIRLIST_ATTEMPTS) { attempt ->
+      val names = xbdmClient.listDirectory(ip, port, path)
+      if (names.isNotEmpty()) return names
+      if (attempt < DIRLIST_ATTEMPTS - 1) delay(DIRLIST_RETRY_DELAY_MS)
+    }
+    return emptyList()
+  }
+
+  /**
+   * Re-attempts only the titles the last Index Console pass could not resolve. Much cheaper than
+   * re-enumerating the whole drive, and gives that last flaky header read a fair set of retries.
+   */
+  suspend fun retryUnresolved(): Int =
+      withContext(Dispatchers.IO) {
+        val session = _lastUnresolved
+        if (session == null || session.unresolved.isEmpty()) {
           _enrichProgress.value =
-              EnrichProgress(isRunning = true, stageLabel = name, done = index + 1, total = total)
+              EnrichProgress(
+                  stageLabel = if (session == null) "Run Index Console first" else "Nothing to retry - everything resolved",
+                  unresolvedCount = 0,
+              )
+          return@withContext 0
+        }
+        val bundledNames = TitleMetadata.all(context)
+        var added = 0
+        var remaining = session.unresolved
+        var pass = 0
+        while (remaining.isNotEmpty() && pass < INDEX_PASSES) {
+          _enrichProgress.value =
+              EnrichProgress(
+                  isRunning = true,
+                  stageLabel =
+                      if (pass == 0) "Retrying unresolved (${remaining.size} left)…"
+                      else "Retrying unresolved (pass ${pass + 1}/$INDEX_PASSES)…",
+              )
+          val (passAdded, rest) = resolvePass(session.ip, session.port, remaining, bundledNames)
+          added += passAdded
+          remaining = rest
+          _lastUnresolved = IndexSession(ip = session.ip, port = session.port, unresolved = remaining)
+          pass++
         }
         _enrichProgress.value =
-            EnrichProgress(stageLabel = "Indexed $added new title(s)", done = total, total = total)
+            EnrichProgress(
+                stageLabel = indexSummary(added, remaining),
+                done = session.unresolved.size,
+                total = session.unresolved.size,
+                unresolvedCount = remaining.size,
+            )
         added
       }
 

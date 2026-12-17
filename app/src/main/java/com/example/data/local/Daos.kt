@@ -48,6 +48,21 @@ interface GameCatalogDao {
       """
   )
   fun observeFilteredGames(query: String, platform: String?): Flow<List<GameMetadataEntity>>
+  /** Library view: only titles found on a console (installedOnConsole = 1), searchable like the full catalogue. */
+  @Query(
+      """
+      SELECT * FROM games
+      WHERE installedOnConsole = 1
+        AND (:platform IS NULL OR platform = :platform)
+        AND (:query = '' OR title LIKE '%' || :query || '%' OR titleId LIKE '%' || :query || '%' OR developer LIKE '%' || :query || '%' OR alternateTitleIds LIKE '%' || :query || '%')
+      ORDER BY title ASC
+      LIMIT 400
+      """
+  )
+  fun observeInstalledGames(query: String, platform: String?): Flow<List<GameMetadataEntity>>
+
+  @Query("SELECT COUNT(*) FROM games WHERE installedOnConsole = 1")
+  fun observeInstalledTotalCount(): Flow<Int>
 
   /** Also matches the deduped aliases stored on the canonical row, so every id resolves. */
   @Query(

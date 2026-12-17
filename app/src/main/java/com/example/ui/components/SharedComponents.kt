@@ -307,9 +307,9 @@ fun SetupGuideBottomSheet(onDismiss: () -> Unit) {
       )
       SetupStepCard(
           icon = Icons.Outlined.Storage,
-          title = "6. Offline LAN Catalog Preparation",
+          title = "6. Offline LAN Library",
           body =
-              "While online, open the Catalog tab and tap Download Full Database. Once saved locally, game names, OG Xbox badges, capabilities, and cached artwork work on completely air-gapped LANs.",
+              "The full game database ships with the app - nothing to download. Open the Library tab to browse every Xbox, Xbox 360, XBLA and Indie title, and tap Index Console to add the titles found on your console automatically.",
       )
 
       Button(

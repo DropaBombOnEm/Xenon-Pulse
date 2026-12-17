@@ -111,5 +111,6 @@ data class EnrichProgress(
     val stageLabel: String = "",
     val done: Int = 0,
     val total: Int = 0,
+    val unresolvedCount: Int = 0,
     val errorMessage: String? = null,
 )

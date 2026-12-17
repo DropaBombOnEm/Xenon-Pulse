@@ -65,6 +65,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +88,7 @@ import com.example.ui.components.ratingRows
 import com.example.ui.components.releaseDateRows
 import com.example.ui.components.similarRows
 import com.example.ui.components.GameCover
+import com.example.ui.viewmodel.CatalogViewMode
 import com.example.ui.components.CapabilityChip
 import com.example.ui.components.MetadataTable
 import com.example.ui.components.PlatformBadge
@@ -100,6 +105,10 @@ fun CatalogScreen(
     totalCount: Int,
     xbox360Count: Int,
     ogXboxCount: Int,
+    viewMode: CatalogViewMode,
+    onViewModeChange: (CatalogViewMode) -> Unit,
+    installedCount: Int,
+    onRetryUnresolved: () -> Unit,
     selectedGame: GameMetadataEntity?,
     onSearchChange: (String) -> Unit,
     onFilterChange: (GamePlatform?) -> Unit,
@@ -111,23 +120,13 @@ fun CatalogScreen(
     modifier: Modifier = Modifier,
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(
-        modifier = Modifier.widthIn(max = 960.dp).fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      item {
-        OfflineSyncHeaderCard(
-            totalCount = totalCount,
-            xbox360Count = xbox360Count,
-            ogXboxCount = ogXboxCount,
-            enrichProgress = enrichProgress,
-            onIndexConsole = onIndexConsole,
-            onFixNames = onFixNames,
-        )
-      }
-
-      item {
+    Column(modifier = Modifier.widthIn(max = 960.dp).fillMaxSize()) {
+      // Pinned above the list so the mode toggle and search stay visible while scrolling.
+      Column(
+          modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        ViewToggleRow(viewMode = viewMode, onViewModeChange = onViewModeChange)
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
@@ -142,6 +141,24 @@ fun CatalogScreen(
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("catalog_search_input"),
+        )
+      }
+
+      LazyColumn(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        item {
+          OfflineSyncHeaderCard(
+            totalCount = totalCount,
+            xbox360Count = xbox360Count,
+            ogXboxCount = ogXboxCount,
+            installedCount = installedCount,
+            enrichProgress = enrichProgress,
+            onIndexConsole = onIndexConsole,
+            onFixNames = onFixNames,
+            onRetryUnresolved = onRetryUnresolved,
         )
       }
 
@@ -172,28 +189,32 @@ fun CatalogScreen(
 
       if (games.isEmpty()) {
         item {
-          Card(
-              colors =
-                  CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+          if (viewMode == CatalogViewMode.LIBRARY) {
+            LibraryEmptyCard()
+          } else {
+            Card(
+                colors =
+                    CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-              Icon(
-                  imageVector = Icons.Outlined.Storage,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(36.dp),
-              )
-              Text("No matching games in offline catalog", style = MaterialTheme.typography.titleSmall)
-              Text(
-                  text = "Every Xbox / Xbox 360 / XBLA / Indie title ships with the app - search above, or connect a console and tap Index Console.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+              Column(
+                  modifier = Modifier.fillMaxWidth().padding(24.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                    imageVector = Icons.Outlined.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(36.dp),
+                )
+                Text("No matching games in offline catalog", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Every Xbox / Xbox 360 / XBLA / Indie title ships with the app - search above, or connect a console and tap Index Console.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }
@@ -204,6 +225,7 @@ fun CatalogScreen(
               onClick = { onOpenGameDetail(game) },
           )
         }
+      }
       }
     }
   }
@@ -224,11 +246,85 @@ fun CatalogScreen(
 }
 
 @Composable
+private fun ViewToggleRow(
+    viewMode: CatalogViewMode,
+    onViewModeChange: (CatalogViewMode) -> Unit,
+) {
+  Surface(
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      shape = RoundedCornerShape(12.dp),
+      modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      CatalogViewMode.entries.forEach { mode ->
+        val selected = viewMode == mode
+        val label = if (mode == CatalogViewMode.LIBRARY) "Library" else "Catalog"
+        Surface(
+            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            contentColor =
+                if (selected) {
+                  MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                  MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            shape = RoundedCornerShape(8.dp),
+            modifier =
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onViewModeChange(mode) }
+                    .testTag("view_mode_${mode.name.lowercase()}"),
+        ) {
+          Text(
+              text = label,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+              textAlign = TextAlign.Center,
+              modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LibraryEmptyCard() {
+  Card(
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  ) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+          imageVector = Icons.Outlined.Gamepad,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(36.dp),
+      )
+      Text("Your Library is empty", style = MaterialTheme.typography.titleSmall)
+      Text(
+          text = "Games found on a console appear here. Connect on the Xbox tab and tap Index Console, or use the toggle above to browse the full catalogue that ships with the app.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
 private fun OfflineSyncHeaderCard(
     totalCount: Int,
     xbox360Count: Int,
     ogXboxCount: Int,
     enrichProgress: EnrichProgress,
+    installedCount: Int,
+    onRetryUnresolved: () -> Unit,
     onIndexConsole: () -> Unit,
     onFixNames: () -> Unit,
 ) {
@@ -247,7 +343,7 @@ private fun OfflineSyncHeaderCard(
           verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text("Offline LAN Game Catalog", style = MaterialTheme.typography.titleLarge)
+          Text("Offline LAN Library", style = MaterialTheme.typography.titleLarge)
           Text(
               text = "Every Xbox, Xbox 360, XBLA and Indie title is bundled - nothing to download",
               style = MaterialTheme.typography.bodySmall,
@@ -260,7 +356,14 @@ private fun OfflineSyncHeaderCard(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
+        StatTile(label = "Indexed", value = installedCount.toString(), modifier = Modifier.weight(1f))
         StatTile(label = "Total Cached", value = totalCount.toString(), modifier = Modifier.weight(1f))
+      }
+
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
         StatTile(label = "Xbox 360", value = xbox360Count.toString(), modifier = Modifier.weight(1f))
         StatTile(label = "OG Xbox", value = ogXboxCount.toString(), modifier = Modifier.weight(1f))
       }
@@ -288,6 +391,16 @@ private fun OfflineSyncHeaderCard(
           Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
           Text("Fix Names")
+        }
+        OutlinedButton(
+            onClick = onRetryUnresolved,
+            enabled = !enrichProgress.isRunning && enrichProgress.unresolvedCount > 0,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("retry_unresolved_button"),
+        ) {
+          Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Retry Unresolved")
         }
       }
 
