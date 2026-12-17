@@ -24,3 +24,4 @@ testlog.txt
 commit_msg.txt
 install*.log
 install*_seed.txt
+install*_waiting.txt
