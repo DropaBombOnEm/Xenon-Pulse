@@ -104,7 +104,7 @@ object GameTitleRegistry {
           "earthdefensefoce2025" to "44500805",
           "soldieroffurtunepayback" to "41560802",
           "halocombatevolved" to "4D5309B1",
-          "aworldsend" to "425607D1",
+          "atworldsend" to "425607D1",
           "halo3odstmp" to "4D530877",
           "sniperelite3" to "464F0803",
           "silenthillhd" to "4B4E0845",
@@ -113,6 +113,10 @@ object GameTitleRegistry {
           "fear2" to "575207D3",
           "hitmanhdtrilogy" to "5351081C",
           "diabloiiiros" to "394F07D1",
+          "reddeadredemptionundeadnightmare" to "5454082B",
+          "kingkong" to "555307D3",
+          "splintercellda" to "555307D7",
+          "serioussamcollection" to "565107DA",
       )
 
   /**

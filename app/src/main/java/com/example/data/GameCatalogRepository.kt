@@ -379,6 +379,15 @@ class GameCatalogRepository(
                 total = total,
                 unresolvedCount = remaining.size,
             )
+        if (remaining.isNotEmpty()) {
+          // Probe the folders of anything still unresolved: the certificate read was denied (414),
+          // so list the folder to reveal what is actually inside (stub, missing default.xex, layout).
+          remaining.forEach { c ->
+            val folder = if (c.isOg) "Hdd:\\Games (OG Xbox)\\${c.name}" else "Hdd:\\Games\\${c.name}"
+            val inside = xbdmClient.listDirectory(ip, xbdmPort, folder).take(20)
+            Log.d("Index", "PROBE [${if (c.isOg) "OG" else "360"}] $folder :: ${inside.joinToString(" | ")}")
+          }
+        }
         added
       }
 
@@ -433,10 +442,23 @@ class GameCatalogRepository(
     return added to unresolved
   }
 
+  /** Original Xbox folder-name pins for entries whose .xbe read is denied (stub/relocated installs). */
+  private val OG_FOLDER_NAME_PINS =
+      mapOf(
+          "matthoffmansprobmx2" to "4156000B",
+      )
+
+  /** Compact case/punctuation-insensitive folder key, matching the 360 name-index style. */
+  private fun compressedFolderKey(name: String): String =
+      GameTitleNormalizer.normalize(GameTitleNormalizer.stripDiscSuffix(name))
+          .lowercase()
+          .filter { it.isLetterOrDigit() }
+
   private suspend fun resolveCandidateId(ip: String, port: Int, candidate: IndexCandidate): String? {
     if (candidate.givenId != null) return candidate.givenId
     return if (candidate.isOg) {
       GameTitleRegistry.titleIdForName(context, candidate.name)
+          ?: OG_FOLDER_NAME_PINS[compressedFolderKey(candidate.name)]
           ?: readXbeTitleIdIndex(ip, port, candidate.name, inOgFolder = true)
     } else {
       GameTitleRegistry.titleIdForName360(context, candidate.name)
