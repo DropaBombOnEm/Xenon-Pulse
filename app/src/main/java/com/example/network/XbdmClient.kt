@@ -221,6 +221,7 @@ class XbdmClient {
                 }
                 android.util.Log.d("IndexRead", "xbe no-id $path :: $cert :: $preview")
               }
+              runCatching { out.write("bye\r\n".toByteArray(Charsets.US_ASCII)); out.flush() }
               id
             }
           }
@@ -583,6 +584,7 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
                 }
                 android.util.Log.d("IndexRead", "xex no-id $path :: $hdr :: $preview")
               }
+              runCatching { out.write("bye\r\n".toByteArray(Charsets.US_ASCII)); out.flush() }
               titleId
             }
           }

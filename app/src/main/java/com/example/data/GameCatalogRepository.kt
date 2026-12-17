@@ -27,8 +27,8 @@ private const val BUNDLED_SEED_VERSION = 12
 
 /** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
 private const val INDEX_PASSES = 2
-private const val HEADER_RETRY_ATTEMPTS = 2
-private const val HEADER_RETRY_DELAY_MS = 250L
+private const val HEADER_RETRY_ATTEMPTS = 4
+private const val HEADER_RETRY_DELAY_MS = 500L
 private const val DIRLIST_ATTEMPTS = 2
 private const val DIRLIST_RETRY_DELAY_MS = 500L
 private const val HEADER_READ_IO_TIMEOUT_MS = 1000
@@ -481,7 +481,11 @@ class GameCatalogRepository(
     repeat(HEADER_RETRY_ATTEMPTS) { attempt ->
       val id = read()
       if (id != null) return id
-      if (attempt < HEADER_RETRY_ATTEMPTS - 1) delay(HEADER_RETRY_DELAY_MS)
+      if (attempt < HEADER_RETRY_ATTEMPTS - 1) {
+        // Escalating backoff: the live monitor can hold the single XBDM slot for a few seconds, so a
+        // 401 (max connections) needs a longer wait to land in the gap between poll cycles.
+        delay(HEADER_RETRY_DELAY_MS * (attempt + 1))
+      }
     }
     return null
   }
