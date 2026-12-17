@@ -455,8 +455,10 @@ private fun GameDetailSheetContent(
             isXeFuActive = game.isBackwardsCompatOg,
         )
         Text(text = game.title, style = MaterialTheme.typography.headlineSmall)
+        val titleIds = titleIdsLabel(game.titleId, game.alternateTitleIds)
+        val titleIdsPrefix = if (game.alternateTitleIds.isBlank()) "Title ID: " else "Title IDs: "
         Text(
-            text = "Title IDs: ${titleIdsLabel(game.titleId, game.alternateTitleIds)}",
+            text = titleIdsPrefix + titleIds,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
