@@ -193,10 +193,12 @@ class XbdmClient {
               val buffer = java.io.ByteArrayOutputStream()
               val chunk = ByteArray(2048)
               var id: String? = null
+              var preview = ""
               while (buffer.size() < maxReadBytes) {
                 val n = try { input.read(chunk) } catch (_: Exception) { break }
                 if (n <= 0) break
                 buffer.write(chunk, 0, n)
+                preview = buffer.toString(Charsets.US_ASCII).replace('\r', ' ').replace('\n', ' ').take(120)
                 id = parseXbeIdentity(buffer.toByteArray())?.titleId
                 if (id != null) break
                 // A missing/denied XBE answers a short "414- access denied" (no XE magic); bail instead
@@ -207,6 +209,17 @@ class XbdmClient {
                 ) {
                   break
                 }
+              }
+              if (id == null) {
+                val b = buffer.toByteArray()
+                val magic = indexOfAscii(b, "XBEH")
+                var cert = "magic=$magic buf=${b.size}"
+                if (magic >= 0 && b.size >= magic + 0x11C) {
+                  val base = readU32Le(b, magic + 0x104)
+                  val certVa = readU32Le(b, magic + 0x118)
+                  cert += " base=$base certVa=$certVa rel=${if (base != 0u) certVa - base else 0u}"
+                }
+                android.util.Log.d("IndexRead", "xbe no-id $path :: $cert :: $preview")
               }
               id
             }
@@ -528,7 +541,7 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
  * Reads the running .xex over XBDM and pulls its title id out of the XEX2 execution info. This is the
  * only way to identify package or disc launches, whose paths carry no title id.
  */
-  internal fun readXexTitleId(
+    internal fun readXexTitleId(
       ip: String,
       port: Int,
       path: String,
@@ -546,10 +559,12 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
               val buffer = java.io.ByteArrayOutputStream()
               val chunk = ByteArray(8192)
               var titleId: String? = null
+              var preview = ""
               while (buffer.size() < maxReadBytes) {
                 val n = try { input.read(chunk) } catch (_: Exception) { break }
                 if (n <= 0) break
                 buffer.write(chunk, 0, n)
+                preview = buffer.toString(Charsets.US_ASCII).replace('\r', ' ').replace('\n', ' ').take(120)
                 titleId = parseXexTitleId(buffer.toByteArray())
                 if (titleId != null) break
                 val text = buffer.toString(Charsets.US_ASCII)
@@ -558,6 +573,15 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
                 ) {
                   break
                 }
+              }
+              if (titleId == null) {
+                val b = buffer.toByteArray()
+                val magic = indexOfAscii(b, "XEX2")
+                var hdr = "magic=$magic buf=${b.size}"
+                if (magic >= 0 && b.size >= magic + 0x18) {
+                  hdr += " hdrCount=${readU32Be(b, magic + 0x14)}"
+                }
+                android.util.Log.d("IndexRead", "xex no-id $path :: $hdr :: $preview")
               }
               titleId
             }
