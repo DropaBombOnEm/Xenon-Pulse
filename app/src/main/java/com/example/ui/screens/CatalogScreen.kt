@@ -103,7 +103,7 @@ fun CatalogScreen(
     platformFilter: GamePlatform?,
     games: List<GameMetadataEntity>,
     totalCount: Int,
-    xbox360Count: Int,
+    xbox360FamilyCount: Int,
     ogXboxCount: Int,
     viewMode: CatalogViewMode,
     onViewModeChange: (CatalogViewMode) -> Unit,
@@ -152,7 +152,7 @@ fun CatalogScreen(
         item {
           OfflineSyncHeaderCard(
             totalCount = totalCount,
-            xbox360Count = xbox360Count,
+            xbox360FamilyCount = xbox360FamilyCount,
             ogXboxCount = ogXboxCount,
             installedCount = installedCount,
             enrichProgress = enrichProgress,
@@ -317,10 +317,11 @@ private fun LibraryEmptyCard() {
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OfflineSyncHeaderCard(
     totalCount: Int,
-    xbox360Count: Int,
+    xbox360FamilyCount: Int,
     ogXboxCount: Int,
     enrichProgress: EnrichProgress,
     installedCount: Int,
@@ -356,21 +357,22 @@ private fun OfflineSyncHeaderCard(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        StatTile(label = "Indexed", value = installedCount.toString(), modifier = Modifier.weight(1f))
-        StatTile(label = "Total Cached", value = totalCount.toString(), modifier = Modifier.weight(1f))
+        StatTile(label = "In Library", value = installedCount.toString(), modifier = Modifier.weight(1f))
+        StatTile(label = "Full Catalog", value = totalCount.toString(), modifier = Modifier.weight(1f))
       }
 
       Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        StatTile(label = "Xbox 360", value = xbox360Count.toString(), modifier = Modifier.weight(1f))
+        StatTile(label = "Xbox 360", value = xbox360FamilyCount.toString(), modifier = Modifier.weight(1f))
         StatTile(label = "OG Xbox", value = ogXboxCount.toString(), modifier = Modifier.weight(1f))
       }
 
-      Row(
+      FlowRow(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         OutlinedButton(
             onClick = onIndexConsole,

@@ -59,8 +59,8 @@ class CatalogViewModel(
           0,
       )
 
-  val xbox360Count: StateFlow<Int> =
-      catalogRepository.xbox360Count.stateIn(
+  val xbox360FamilyCount: StateFlow<Int> =
+      catalogRepository.xbox360FamilyCount.stateIn(
           viewModelScope,
           SharingStarted.WhileSubscribed(5000),
           0,

@@ -224,7 +224,7 @@ fun ConnectionPulseDot(status: ConnectionStatus, modifier: Modifier = Modifier) 
         is ConnectionStatus.Connecting -> MaterialTheme.colorScheme.tertiary
         is ConnectionStatus.Reconnecting -> MaterialTheme.colorScheme.tertiary
         is ConnectionStatus.Error -> MaterialTheme.colorScheme.error
-        is ConnectionStatus.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
+        is ConnectionStatus.Disconnected -> MaterialTheme.colorScheme.error
       }
   val color by animateColorAsState(targetValue = targetColor, label = "statusColor")
 
@@ -652,10 +652,18 @@ fun GameCover(
   val context = LocalContext.current
   // The bundled 90x128 cover paints instantly and offline; the remote URL is the fallback.
   val localCover = remember(titleId) { CoverStore.localCoverUri(context, titleId) }
+  val localBitmap = remember(titleId) { CoverStore.decodeCover(context, titleId) }
   val cover = localCover ?: remoteUrl
   val fallbackPainter = painterResource(id = artRes ?: R.drawable.ic_xbox_logo)
 
   when {
+    localBitmap != null ->
+        Image(
+            bitmap = localBitmap,
+            contentDescription = stringResource(id = R.string.cd_game_cover),
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize(),
+        )
     cover != null ->
         AsyncImage(
             model = cover,

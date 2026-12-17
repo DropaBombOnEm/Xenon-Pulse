@@ -327,8 +327,10 @@ fun XenonPulseRoot(container: AppContainer) {
                 resolvedGame = monitorState.resolvedGame,
                 isLivePollingEnabled = monitorState.isLivePollingEnabled,
                 offlineCatalogCount = monitorState.offlineCatalogCount,
+                connectionErrorDismissed = monitorState.connectionErrorDismissed,
                 onRefreshNow = monitorViewModel::refreshNow,
                 onToggleLivePolling = monitorViewModel::toggleLivePolling,
+                onDismissError = monitorViewModel::dismissConnectionError,
                 onSelectConsole = monitorViewModel::selectConsole,
                 onOpenLanScan = {
                   showLanScanDialog = true
@@ -345,7 +347,7 @@ fun XenonPulseRoot(container: AppContainer) {
             val platformFilter by catalogViewModel.platformFilter.collectAsStateWithLifecycle()
             val games by catalogViewModel.games.collectAsStateWithLifecycle()
             val totalCount by catalogViewModel.totalCount.collectAsStateWithLifecycle()
-            val xbox360Count by catalogViewModel.xbox360Count.collectAsStateWithLifecycle()
+            val xbox360FamilyCount by catalogViewModel.xbox360FamilyCount.collectAsStateWithLifecycle()
             val ogXboxCount by catalogViewModel.ogXboxCount.collectAsStateWithLifecycle()
             val viewMode by catalogViewModel.viewMode.collectAsStateWithLifecycle()
             val installedCount by catalogViewModel.installedCount.collectAsStateWithLifecycle()
@@ -357,7 +359,7 @@ fun XenonPulseRoot(container: AppContainer) {
                 platformFilter = platformFilter,
                 games = games,
                 totalCount = totalCount,
-                xbox360Count = xbox360Count,
+                xbox360FamilyCount = xbox360FamilyCount,
                 ogXboxCount = ogXboxCount,
                 viewMode = viewMode,
                 onViewModeChange = catalogViewModel::setViewMode,

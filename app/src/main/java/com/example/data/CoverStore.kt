@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import java.util.Locale
 
 /**
@@ -26,6 +29,27 @@ object CoverStore {
                 .also { names = it }
     if (!known.contains("$id.jpg")) return null
     return "file:///android_asset/$DIR/$id.jpg"
+  }
+
+  /**
+   * Decodes the bundled cover synchronously (~5 KB 90x128 JPEG, sub-millisecond read, ~1-2 ms
+   * decode) so a card paints its real cover in the same frame - no placeholder flash on scroll.
+   */
+  fun decodeCover(context: Context, titleId: String?): ImageBitmap? {
+    val id = titleId?.trim()?.uppercase(Locale.US) ?: return null
+    if (id.length != 8) return null
+    val known =
+        names
+            ?: runCatching { context.assets.list(DIR)?.toHashSet() }
+                .getOrNull()
+                .orEmpty()
+                .also { names = it }
+    if (!known.contains("$id.jpg")) return null
+    return runCatching {
+      context.assets.open("$DIR/$id.jpg").use { stream ->
+        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+      }
+    }.getOrNull()
   }
 
   private const val DIR = "covers"

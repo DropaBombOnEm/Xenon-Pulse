@@ -104,6 +104,8 @@ fun MonitorScreen(
     offlineCatalogCount: Int,
     onRefreshNow: () -> Unit,
     onToggleLivePolling: () -> Unit,
+    connectionErrorDismissed: Boolean,
+    onDismissError: () -> Unit,
     onSelectConsole: (Long) -> Unit,
     onOpenLanScan: () -> Unit,
     onOpenAddConsole: () -> Unit,
@@ -147,11 +149,12 @@ fun MonitorScreen(
             gamerscore = pollResult?.telemetry?.gamerscore,
         )
 
-        if (connectionStatus is ConnectionStatus.Error) {
+        if (connectionStatus is ConnectionStatus.Error && !connectionErrorDismissed) {
           ConnectionErrorCard(
               error = connectionStatus,
               onRetry = onRefreshNow,
               onOpenSetupGuide = onOpenSetupGuide,
+              onDismiss = onDismissError,
           )
         }
 
@@ -496,6 +499,7 @@ private fun ConnectionErrorCard(
     error: ConnectionStatus.Error,
     onRetry: () -> Unit,
     onOpenSetupGuide: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
   Card(
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -524,6 +528,12 @@ private fun ConnectionErrorCard(
             modifier = Modifier.testTag("error_setup_guide_button"),
         ) {
           Text("Setup Guide", color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.testTag("dismiss_connection_error_button"),
+        ) {
+          Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
         }
       }
     }

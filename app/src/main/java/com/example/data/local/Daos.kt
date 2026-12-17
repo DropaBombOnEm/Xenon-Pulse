@@ -38,6 +38,10 @@ interface GameCatalogDao {
   @Query("SELECT COUNT(*) FROM games WHERE platform = :platform")
   fun observeCountByPlatform(platform: String): Flow<Int>
 
+  /** Xbox 360 retail + Live Arcade + Indie together - the family a 360 install actually is. */
+  @Query("SELECT COUNT(*) FROM games WHERE platform IN ('XBOX_360','XBLA','INDIE')")
+  fun observeXbox360FamilyCount(): Flow<Int>
+
   @Query(
       """
       SELECT * FROM games

@@ -43,6 +43,7 @@ data class MonitorUiState(
     val pollingIntervalSeconds: Int = 8,
     val offlineCatalogCount: Int = 0,
     val lastUpdatedEpochMs: Long? = null,
+    val connectionErrorDismissed: Boolean = false,
 )
 
 class MonitorViewModel(
@@ -56,6 +57,7 @@ class MonitorViewModel(
   private val resolvedGame = MutableStateFlow<GameMetadataEntity?>(null)
   private val livePollingEnabled = MutableStateFlow(true)
   private val lastUpdated = MutableStateFlow<Long?>(null)
+  private val errorDismissed = MutableStateFlow(false)
 
   private val _scanProgress = MutableStateFlow<ScanProgress?>(null)
   val scanProgress: StateFlow<ScanProgress?> = _scanProgress
@@ -81,12 +83,13 @@ class MonitorViewModel(
       }
 
   private val sessionFlow =
-      combine(connectionStatus, pollResult, resolvedGame, lastUpdated) {
+      combine(connectionStatus, pollResult, resolvedGame, lastUpdated, errorDismissed) {
           status,
           poll,
           game,
-          updated ->
-        SessionBundle(status, poll, game, updated)
+          updated,
+          dismissed ->
+        SessionBundle(status, poll, game, updated, dismissed)
       }
 
   val uiState: StateFlow<MonitorUiState> =
@@ -101,6 +104,7 @@ class MonitorViewModel(
                 pollingIntervalSeconds = base.liveMeta.second,
                 offlineCatalogCount = base.catalogCount,
                 lastUpdatedEpochMs = session.updated,
+                connectionErrorDismissed = session.dismissed,
             )
           }
           .stateIn(
@@ -184,6 +188,7 @@ class MonitorViewModel(
     result.fold(
         onSuccess = { poll ->
           consecutiveFailures = 0
+          errorDismissed.value = false
           connectionStatus.value = ConnectionStatus.Connected(poll.activeProtocolLabel)
           pollResult.value = poll
           lastUpdated.value = System.currentTimeMillis()
@@ -246,6 +251,11 @@ class MonitorViewModel(
     }
   }
 
+  /** Acknowledges the current outage: hides the error card until a poll succeeds again. */
+  fun dismissConnectionError() {
+    errorDismissed.value = true
+  }
+
   fun toggleLivePolling() {
     val next = !livePollingEnabled.value
     livePollingEnabled.value = next
@@ -258,6 +268,7 @@ class MonitorViewModel(
   fun selectConsole(consoleId: Long) {
     viewModelScope.launch {
       preferencesStore.setActiveConsoleId(consoleId)
+      errorDismissed.value = false
       pollResult.value = null
       resolvedGame.value = null
       connectionStatus.value = ConnectionStatus.Connecting
@@ -317,6 +328,7 @@ class MonitorViewModel(
       val poll: ConsolePollResult?,
       val game: GameMetadataEntity?,
       val updated: Long?,
+      val dismissed: Boolean = false,
   )
 
   private suspend fun publishPresence(

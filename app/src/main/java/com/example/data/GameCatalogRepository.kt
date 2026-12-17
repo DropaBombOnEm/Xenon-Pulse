@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 private const val IDLE_TITLE_ID = "00000000"
 
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
-private const val BUNDLED_SEED_VERSION = 13
+private const val BUNDLED_SEED_VERSION = 14
 
 /** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
 private const val INDEX_PASSES = 2
@@ -65,7 +65,7 @@ class GameCatalogRepository(
 ) {
   val totalCatalogCount: Flow<Int> = gameDao.observeTotalCount()
   val ogXboxCount: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.OG_XBOX.name)
-  val xbox360Count: Flow<Int> = gameDao.observeCountByPlatform(GamePlatform.XBOX_360.name)
+  val xbox360FamilyCount: Flow<Int> = gameDao.observeXbox360FamilyCount()
   val installedCount: Flow<Int> = gameDao.observeInstalledTotalCount()
 
   suspend fun ensureSystemTitlesSeeded() {
@@ -189,17 +189,10 @@ class GameCatalogRepository(
 
     if (existing != null && poll.isXeFuActive && existing.platform != GamePlatform.DASHBOARD.name) {
       val og = existing.copy(platform = GamePlatform.OG_XBOX.name, isBackwardsCompatOg = true)
-      val resolved =
-          ensureArtwork(enrichWithIgdb(og), poll.auroraReportedName)
-      return applyCanonicalName(resolved, tid)
+      return applyCanonicalName(enrichWithIgdb(og), tid)
     }
 
-    val resolved =
-        ensureArtwork(
-            enrichWithIgdb(existing ?: return null),
-            poll.auroraReportedName,
-        )
-    return applyCanonicalName(resolved, tid)
+    return applyCanonicalName(enrichWithIgdb(existing ?: return null), tid)
   }
 
   /**
@@ -249,32 +242,6 @@ class GameCatalogRepository(
       return seeded
     }
     return entity
-  }
-
-  /**
-   * Original Xbox rows ship without artwork and x360db only indexes 360 titles, so only libretro
-   * matches them. The first URL that really serves an image is persisted with the row, which keeps
-   * the card and the catalogue from probing the network again on every poll.
-   */
-  private suspend fun ensureArtwork(
-      entity: GameMetadataEntity,
-      alternateTitle: String? = null,
-  ): GameMetadataEntity {
-    if (entity.platform == GamePlatform.DASHBOARD.name) return entity
-    if (entity.boxartUrl.orEmpty().startsWith("https://")) return entity
-    val candidates =
-        ArtworkSources.candidates(
-            boxartUrl = entity.boxartUrl,
-            titleId = entity.titleId,
-            title = entity.title,
-            platform = entity.resolvedPlatform(),
-            alternateTitle = alternateTitle,
-        )
-    if (candidates.isEmpty()) return entity
-    val resolved = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) } ?: return entity
-    val updated = entity.copy(boxartUrl = resolved)
-    gameDao.upsert(updated)
-    return updated
   }
 
   private fun xefuHostEntity(): GameMetadataEntity =
