@@ -371,6 +371,7 @@ class GameCatalogRepository(
           pass++
         }
         _lastUnresolved = IndexSession(ip = ip, port = xbdmPort, unresolved = remaining)
+        Log.d("Index", "indexConsole left ${remaining.size} unresolved: ${remaining.joinToString(" | ") { it.name }}")
         _enrichProgress.value =
             EnrichProgress(
                 stageLabel = indexSummary(added, remaining),
@@ -538,6 +539,7 @@ class GameCatalogRepository(
                 total = session.unresolved.size,
                 unresolvedCount = remaining.size,
             )
+        Log.d("Index", "retryUnresolved left ${remaining.size}: ${remaining.joinToString(" | ") { it.name }}")
         added
       }
 
