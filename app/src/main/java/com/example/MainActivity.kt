@@ -441,6 +441,7 @@ fun XenonPulseRoot(container: AppContainer) {
               auroraPassword = existing?.auroraPassword ?: "xboxhttp",
               protocolMode = mode,
               setActive = true,
+              discoveredMacs = discovered.macAddresses,
           )
           showLanScanDialog = false
           consolesViewModel.clearLanScan()

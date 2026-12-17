@@ -1,7 +1,7 @@
 package com.example.model
 
-enum class ProtocolMode(val label: String) {
-  AUTO("Auto (Aurora + XBDM)"),
+enum class ProtocolMode(val label: String, val shortLabel: String = label) {
+  AUTO("Auto (Aurora + XBDM)", "Auto"),
   AURORA_HTTP("Aurora HTTP (Port 9999)"),
   XBDM_TCP("XBDM Plugin (Port 730)"),
 }
@@ -75,6 +75,7 @@ data class DiscoveredConsole(
     val hasAuroraHttp: Boolean,
     val xbdmPort: Int = 730,
     val auroraPort: Int = 9999,
+    val macAddresses: List<String> = emptyList(),
 )
 
 data class DiagnosticResult(

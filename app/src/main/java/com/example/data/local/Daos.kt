@@ -25,6 +25,9 @@ interface ConsoleProfileDao {
 
   @Query("UPDATE console_profiles SET lastConnectedAtMs = :timestampMs WHERE id = :id")
   suspend fun updateLastConnected(id: Long, timestampMs: Long)
+
+  @Query("UPDATE console_profiles SET macAddresses = :macs WHERE id = :id")
+  suspend fun updateMacAddresses(id: Long, macs: String)
 }
 
 @Dao

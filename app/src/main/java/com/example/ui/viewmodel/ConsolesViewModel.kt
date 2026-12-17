@@ -10,6 +10,7 @@ import com.example.data.local.DiscordSettings
 import com.example.data.local.PreferencesStore
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
+import com.example.network.ArpResolver
 import com.example.network.ScanProgress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,16 +71,24 @@ class ConsolesViewModel(
       auroraPassword: String,
       protocolMode: ProtocolMode,
       setActive: Boolean = true,
+      discoveredMacs: List<String> = emptyList(),
   ) {
     val cleanIp = ip.trim()
     if (cleanIp.isEmpty()) return
     viewModelScope.launch {
+      val freshMacs = buildList {
+        ArpResolver.resolve(cleanIp)?.let { add(it) }
+        addAll(discoveredMacs)
+      }
+      val knownMacs = if (id != 0L) consoleRepository.getConsoleById(id)?.macAddresses else null
+      val macs = ArpResolver.merge(knownMacs.orEmpty(), freshMacs)
       val savedId =
           consoleRepository.saveConsole(
               ConsoleProfileEntity(
                   id = id,
                   name = name.trim().ifBlank { "Xbox 360 ($cleanIp)" },
                   ipAddress = cleanIp,
+                  macAddresses = macs,
                   xbdmPort = xbdmPort,
                   auroraPort = auroraPort,
                   auroraUsername = auroraUser.trim().ifBlank { "xboxhttp" },

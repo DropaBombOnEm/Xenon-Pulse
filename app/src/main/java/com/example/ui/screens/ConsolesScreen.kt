@@ -298,6 +298,15 @@ private fun ConsoleProfileCard(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (console.macAddresses.isNotBlank()) {
+            Text(
+                text =
+                    (if (console.macAddresses.indexOf(',') < 0) "MAC" else "MACs") +
+                        ": ${console.macAddresses}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
         Row {
           IconButton(onClick = onEdit, modifier = Modifier.testTag("edit_console_${console.id}")) {

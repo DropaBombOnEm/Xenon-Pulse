@@ -29,6 +29,7 @@ class PreferencesStore(private val context: Context) {
     val BUNDLED_CATALOG_VERSION = intPreferencesKey("bundled_catalog_version")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
+    val DISCORD_USE_DEFAULT = booleanPreferencesKey("discord_use_default")
     val DISCORD_APP_ID = stringPreferencesKey("discord_app_id")
     val DISCORD_CLIENT = stringPreferencesKey("discord_client_package")
     val DISCORD_NAME_TEMPLATE = stringPreferencesKey("discord_name_template")
@@ -72,11 +73,12 @@ class PreferencesStore(private val context: Context) {
       context.dataStore.data.map { prefs ->
         DiscordSettings(
             enabled = prefs[Keys.DISCORD_ENABLED] ?: false,
+            useDefaultApplicationId = prefs[Keys.DISCORD_USE_DEFAULT] ?: true,
             applicationId = prefs[Keys.DISCORD_APP_ID] ?: "",
             clientPackage = prefs[Keys.DISCORD_CLIENT] ?: "",
-            nameTemplate = prefs[Keys.DISCORD_NAME_TEMPLATE] ?: "Xenon Pulse",
+            nameTemplate = prefs[Keys.DISCORD_NAME_TEMPLATE] ?: "Xenon Pulse - Xbox 360 Companion",
             detailsTemplate = prefs[Keys.DISCORD_DETAILS] ?: "{game}",
-            stateTemplate = prefs[Keys.DISCORD_STATE] ?: "{ip} · {protocol}",
+            stateTemplate = prefs[Keys.DISCORD_STATE] ?: "{platform}",
             showTimer = prefs[Keys.DISCORD_TIMER] ?: true,
             showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
             customImageUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
@@ -88,6 +90,7 @@ class PreferencesStore(private val context: Context) {
   suspend fun setDiscord(settings: DiscordSettings) {
     context.dataStore.edit { prefs ->
       prefs[Keys.DISCORD_ENABLED] = settings.enabled
+      prefs[Keys.DISCORD_USE_DEFAULT] = settings.useDefaultApplicationId
       prefs[Keys.DISCORD_APP_ID] = settings.applicationId.trim()
       prefs[Keys.DISCORD_CLIENT] = settings.clientPackage.trim()
       prefs[Keys.DISCORD_NAME_TEMPLATE] = settings.nameTemplate

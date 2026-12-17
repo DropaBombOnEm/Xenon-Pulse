@@ -12,6 +12,7 @@ import com.example.data.local.PreferencesStore
 import com.example.model.ConnectionStatus
 import com.example.model.ConsolePollResult
 import com.example.model.ProtocolMode
+import com.example.network.ArpResolver
 import com.example.network.ScanProgress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +31,7 @@ private const val POLL_TIMEOUT_MS = 8_000L
 private const val FAILURE_TOLERANCE = 2
 /** Restarts of the polling loop must not poll again sooner than this. */
 private const val MIN_POLL_GAP_MS = 2_000L
+private const val MAC_REACQUIRE_COOLDOWN_MS = 120_000L
 
 data class MonitorUiState(
     val activeConsole: ConsoleProfileEntity? = null,
@@ -62,6 +65,7 @@ class MonitorViewModel(
   private var currentPolledConsoleId: Long? = null
   private var currentPollInterval: Int = 8
   private var consecutiveFailures: Int = 0
+  private var currentPolledIp: String? = null
 
   private val baseFlow =
       combine(
@@ -117,7 +121,9 @@ class MonitorViewModel(
           pollResult.value = null
           resolvedGame.value = null
         } else if (liveEnabled &&
-            (currentPolledConsoleId != active.id || pollingJob?.isActive != true)) {
+            (currentPolledConsoleId != active.id ||
+                currentPolledIp != active.ipAddress ||
+                pollingJob?.isActive != true)) {
           startPollingLoop(active)
         } else if (!liveEnabled) {
           pollingJob?.cancel()
@@ -131,6 +137,7 @@ class MonitorViewModel(
   private fun startPollingLoop(console: ConsoleProfileEntity) {
     pollingJob?.cancel()
     currentPolledConsoleId = console.id
+    currentPolledIp = console.ipAddress
     android.util.Log.d("Polling", "loop start ${console.ipAddress} interval=${currentPollInterval}s")
     pollingJob =
         viewModelScope.launch {
@@ -181,6 +188,10 @@ class MonitorViewModel(
           pollResult.value = poll
           lastUpdated.value = System.currentTimeMillis()
           consoleRepository.markConnected(console.id)
+
+          // Remember the interface this console is using right now: wired and Wi-Fi each have their
+          // own MAC, and capturing every one seen lets a later re-acquire follow an interface switch.
+          ArpResolver.resolve(console.ipAddress)?.let { mac -> consoleRepository.rememberMacAddress(console.id, mac) }
           // Publish presence from a DB-only lookup first: network enrichment must never delay it.
           // Pre-publish only when a cached row exists: clearing on a cache miss would make the
           // post-enrichment publish re-announce on every poll.
@@ -207,8 +218,32 @@ class MonitorViewModel(
                         "Verify both devices share the same Wi-Fi/LAN subnet, client isolation is off, and Aurora Nova (:9999) or DashLaunch xbdm.xex (:730) is active.",
                 )
               }
+          if (consecutiveFailures >= FAILURE_TOLERANCE) {
+            reacquireByMac(console)
+          }
         },
     )
+  }
+
+  /** After repeated failures, hunts for [console] at a new IP using its stored MACs (covers a DHCP
+   * lease change or a wired-to-wireless switch). Only runs against profiles that have MACs. */
+  private var lastMacReacquireMs = 0L
+  private suspend fun reacquireByMac(console: ConsoleProfileEntity) {
+    if (console.macAddresses.isBlank()) return
+    val now = System.currentTimeMillis()
+    if (now - lastMacReacquireMs < MAC_REACQUIRE_COOLDOWN_MS) return
+    lastMacReacquireMs = now
+    android.util.Log.d("Polling", "poll failing - scanning LAN for MACs of ${console.name}")
+    val wanted = ArpResolver.merge(console.macAddresses, emptyList()).split(',')
+    val found =
+        consoleRepository.scanLan().first { it.isFinished }.discovered.firstOrNull { candidate ->
+          candidate.macAddresses.any(wanted::contains)
+        }
+    if (found != null && found.ipAddress != console.ipAddress) {
+      android.util.Log.d("Polling", "reacquired ${console.name} at ${found.ipAddress}")
+      consoleRepository.rememberMacAddress(console.id, found.macAddresses.firstOrNull().orEmpty())
+      consoleRepository.saveConsole(console.copy(ipAddress = found.ipAddress))
+    }
   }
 
   fun toggleLivePolling() {
@@ -241,11 +276,13 @@ class MonitorViewModel(
     val cleanIp = ipAddress.trim()
     if (cleanIp.isEmpty()) return
     viewModelScope.launch {
+      val arpMac = ArpResolver.resolve(cleanIp)
       val id =
           consoleRepository.saveConsole(
               ConsoleProfileEntity(
                   name = name.trim().ifBlank { "Xbox 360 ($cleanIp)" },
                   ipAddress = cleanIp,
+                  macAddresses = arpMac.orEmpty(),
                   xbdmPort = xbdmPort,
                   auroraPort = auroraPort,
                   auroraUsername = auroraUsername.trim().ifBlank { "xboxhttp" },
@@ -299,6 +336,9 @@ class MonitorViewModel(
         protocolLabel = poll.activeProtocolLabel,
         boxartUrl = game.boxartUrl,
         igdbUrl = game.igdbUrl,
+        gamertag = poll.telemetry?.gamertag,
+        gamerscore = poll.telemetry?.gamerscore,
+        viaXeFu = poll.isXeFuActive || game.isBackwardsCompatOg,
     )
   }
 

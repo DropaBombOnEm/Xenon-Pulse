@@ -87,6 +87,7 @@ class LanScanner(
                         hasAuroraHttp = hasAurora,
                         xbdmPort = xbdmPort,
                         auroraPort = auroraPort,
+                        macAddresses = listOfNotNull(ArpResolver.resolve(ip)),
                     )
                   } else {
                     null

@@ -407,7 +407,7 @@ private fun ActiveConsoleHeaderCard(
           }
           // Show the configured mode first: the transport can fall back (Auto → XBDM) without the
           // user's selection changing, which used to look like the app re-wiring itself.
-          val modeLabel = activeConsole.resolvedProtocolMode().label
+          val modeLabel = activeConsole.resolvedProtocolMode().shortLabel
           val statusSubtitle =
               when (connectionStatus) {
                 is ConnectionStatus.Connected ->

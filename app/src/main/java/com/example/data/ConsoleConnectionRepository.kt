@@ -8,6 +8,7 @@ import com.example.data.isIdleTitleId
 import com.example.model.ConsolePollResult
 import com.example.model.DiagnosticResult
 import com.example.model.ProtocolMode
+import com.example.network.ArpResolver
 import com.example.network.AuroraNovaClient
 import com.example.network.LanScanner
 import com.example.network.ScanProgress
@@ -41,6 +42,14 @@ class ConsoleConnectionRepository(
 
   suspend fun markConnected(id: Long) =
       consoleDao.updateLastConnected(id, System.currentTimeMillis())
+
+
+  /** Records a MAC this console was seen using; wired and Wi-Fi keep separate MACs. */
+  suspend fun rememberMacAddress(id: Long, mac: String) {
+    val current = consoleDao.getById(id)?.macAddresses ?: ""
+    val merged = ArpResolver.merge(current, listOf(mac))
+    if (merged != current) consoleDao.updateMacAddresses(id, merged)
+  }
 
   fun scanLan(xbdmPort: Int = 730, auroraPort: Int = 9999): Flow<ScanProgress> =
       lanScanner.scanSubnet(xbdmPort = xbdmPort, auroraPort = auroraPort)

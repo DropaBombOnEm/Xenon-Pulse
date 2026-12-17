@@ -129,6 +129,11 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFram
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.launch
 
+// Platform accent colors for the badge pill (container is the alpha-tinted fill, content the text/border).
+private val OgXboxGreen = Color(0xFF107C10)
+private val Xbox360Lime = Color(0xFF92C83E)
+private val IndieBlue = Color(0xFF3A96DD)
+
 @Composable
 fun PlatformBadge(
     platform: GamePlatform,
@@ -140,15 +145,11 @@ fun PlatformBadge(
 
   val (containerColor, contentColor) =
       when (effectivePlatform) {
-        GamePlatform.XBOX_360 ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        GamePlatform.OG_XBOX ->
-            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.secondary
+        GamePlatform.XBOX_360 -> Xbox360Lime.copy(alpha = 0.16f) to Xbox360Lime
+        GamePlatform.OG_XBOX -> OgXboxGreen.copy(alpha = 0.16f) to OgXboxGreen
         GamePlatform.XBLA ->
             MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.tertiary
-        GamePlatform.INDIE ->
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f) to
-                MaterialTheme.colorScheme.tertiary
+        GamePlatform.INDIE -> IndieBlue.copy(alpha = 0.16f) to IndieBlue
         GamePlatform.HOMEBREW,
         GamePlatform.DASHBOARD,
         GamePlatform.UNKNOWN ->
@@ -227,33 +228,10 @@ fun ConnectionPulseDot(status: ConnectionStatus, modifier: Modifier = Modifier) 
       }
   val color by animateColorAsState(targetValue = targetColor, label = "statusColor")
 
-  val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-  val pulseAlpha by
-      infiniteTransition.animateFloat(
-          initialValue = 1f,
-          targetValue = 0.35f,
-          animationSpec =
-              infiniteRepeatable(
-                  animation = tween(durationMillis = 1000),
-                  repeatMode = RepeatMode.Reverse,
-              ),
-          label = "pulseAlpha",
-      )
-
-  val alpha =
-      if (status is ConnectionStatus.Connected ||
-          status is ConnectionStatus.Connecting ||
-          status is ConnectionStatus.Reconnecting) {
-        pulseAlpha
-      } else {
-        1f
-      }
-
   Box(
       modifier =
           modifier
               .size(10.dp)
-              .alpha(alpha)
               .clip(CircleShape)
               .background(color)
   )

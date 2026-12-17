@@ -15,6 +15,7 @@ data class ConsoleProfileEntity(
     val auroraUsername: String = "xboxhttp",
     val auroraPassword: String = "xboxhttp",
     val protocolMode: String = ProtocolMode.AUTO.name,
+    val macAddresses: String = "",
     val lastConnectedAtMs: Long? = null,
 ) {
   fun resolvedProtocolMode(): ProtocolMode =

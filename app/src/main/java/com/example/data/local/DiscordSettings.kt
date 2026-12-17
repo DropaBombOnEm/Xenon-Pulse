@@ -8,24 +8,32 @@ import com.example.model.GamePlatform
  */
 data class DiscordSettings(
     val enabled: Boolean = false,
+    val useDefaultApplicationId: Boolean = true,
     val applicationId: String = "",
     val clientPackage: String = "",
-    val nameTemplate: String = "Xenon Pulse",
+    val nameTemplate: String = "Xenon Pulse - Xbox 360 Companion",
     val detailsTemplate: String = "{game}",
-    val stateTemplate: String = "{ip} · {protocol}",
+    val stateTemplate: String = "{platform}",
     val showTimer: Boolean = true,
     val showBoxart: Boolean = true,
     val customImageUrl: String = "",
     val button1Enabled: Boolean = false,
     val button2Enabled: Boolean = false,
 ) {
+  /** The privately-defaulted client: the built-in app while the Use Default switch is on. */
+  val effectiveApplicationId: String
+    get() = if (useDefaultApplicationId) DEFAULT_DISCORD_APPLICATION_ID else applicationId.trim()
+
   val hasValidApplicationId: Boolean
-    get() = applicationId.trim().let { it.length >= 17 && it.all(Char::isDigit) }
+    get() = effectiveApplicationId.let { it.length >= 17 && it.all(Char::isDigit) }
 
   /** Discord publishes nothing useful without an ID, so treat that as "not configured". */
   val isConfigured: Boolean
     get() = enabled && hasValidApplicationId
 }
+
+/** Built-in Discord client used while the "Use Default" switch is on. Kept out of the UI - the number itself is never displayed. */
+internal const val DEFAULT_DISCORD_APPLICATION_ID = "1581548724063043717"
 
 /**
  * Discord rejects `details`, `state` and image captions outside 2..128 characters, and does no

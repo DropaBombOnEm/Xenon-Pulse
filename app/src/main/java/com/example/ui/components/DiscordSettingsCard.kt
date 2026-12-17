@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,14 +78,20 @@ fun DiscordSettingsCard(
       }
 
       Text(
-          "Talks to the Discord app on this device. Register your own Discord application with the Social SDK enabled, then paste its Application ID. Nothing is published while this is off or the ID is blank.",
+          "Talks to the Discord app on this device. The Use Default switch connects the built-in Xenon Pulse application; untoggle it to paste your own Discord Application ID (registered with the Social SDK enabled). Nothing is published while the switch is off or no ID is set.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
+      ToggleRow("Use Default", settings.useDefaultApplicationId) {
+        onUpdate(settings.copy(useDefaultApplicationId = it))
+      }
       SettingsField(
           value = settings.applicationId,
           label = "Discord Application ID",
+          enabled = !settings.useDefaultApplicationId,
+          supportingText =
+              if (settings.useDefaultApplicationId) "Using default, untoggle to use your own" else null,
           digitsOnly = true,
           maxLength = 20,
           keyboardType = KeyboardType.Number,
@@ -96,14 +102,14 @@ fun DiscordSettingsCard(
       SettingsField(
           value = settings.nameTemplate,
           label = "Name (header)",
-          supportingText = "{game} {titleId} {platform} {ip} {protocol} {console}",
+          supportingText = "{game} {platform} {gamertag} {gamerscore}",
           modifier = Modifier.fillMaxWidth(),
           onCommit = { onUpdate(settings.copy(nameTemplate = it)) },
       )
       SettingsField(
           value = settings.detailsTemplate,
           label = "Details line",
-          supportingText = "{game} {titleId} {platform} {ip} {protocol}",
+          supportingText = "{game} {platform} {gamertag} {gamerscore}",
           modifier = Modifier.fillMaxWidth(),
           onCommit = { onUpdate(settings.copy(detailsTemplate = it)) },
       )
@@ -111,9 +117,17 @@ fun DiscordSettingsCard(
       SettingsField(
           value = settings.stateTemplate,
           label = "State line",
-          supportingText = "{game} {titleId} {platform} {ip} {protocol}",
+          supportingText = "{game} {platform} {gamertag} {gamerscore}",
           modifier = Modifier.fillMaxWidth(),
           onCommit = { onUpdate(settings.copy(stateTemplate = it)) },
+      )
+      Text(
+          "Tip: {gamertag} and {gamerscore} come from Aurora's telemetry - they fill in only "
+              + "while the console is polled over an Aurora connection (and stay empty on an "
+              + "XBDM-only link), and they always reflect Player 1, the first account signed in "
+              + "on the console.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
       ToggleRow("Send boxart as the large image", settings.showBoxart) {
@@ -221,6 +235,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 private fun SettingsField(
     value: String,
     label: String,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
     digitsOnly: Boolean = false,
@@ -244,6 +259,7 @@ private fun SettingsField(
 
   OutlinedTextField(
       value = draft,
+      enabled = enabled,
       onValueChange = { raw ->
         val cleaned = if (digitsOnly) raw.filter(Char::isDigit) else raw
         draft = cleaned.take(maxLength)

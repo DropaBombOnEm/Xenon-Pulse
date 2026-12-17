@@ -1,4 +1,4 @@
-﻿package com.example.data.discord
+package com.example.data.discord
 
 import android.app.Activity
 import android.util.Log
@@ -78,7 +78,7 @@ object DiscordPresence {
             return
         }
 
-        val id = next.applicationId.trim().toLongOrNull() ?: return
+        val id = next.effectiveApplicationId.toLongOrNull() ?: return
         // Point the SDK at the chosen client before it connects: the choice is cached on connect.
         val target = next.clientPackage.trim()
         if (target.isNotEmpty() && DiscordClients.applyTarget(target)) {
@@ -109,6 +109,9 @@ object DiscordPresence {
         protocolLabel: String,
         boxartUrl: String?,
         igdbUrl: String? = null,
+        gamertag: String? = null,
+        gamerscore: Int? = null,
+        viaXeFu: Boolean = false,
     ) {
         val current = settings
         if (!current.isConfigured || !started) return
@@ -119,7 +122,7 @@ object DiscordPresence {
         val candidates =
             DiscordCardText.imageCandidates(boxartUrl, titleId, title, platform, current)
         val image = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) }.orEmpty()
-        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image, igdbUrl)
+        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image, igdbUrl, gamertag, gamerscore, viaXeFu)
     }
 
     @Synchronized
@@ -131,6 +134,9 @@ object DiscordPresence {
         protocolLabel: String,
         image: String,
         igdbUrl: String?,
+        gamertag: String?,
+        gamerscore: Int?,
+        viaXeFu: Boolean,
     ) {
         val current = settings
         if (!current.isConfigured || !started) return
@@ -153,20 +159,20 @@ object DiscordPresence {
             if (now - pendingSinceMs < STABLE_MS) return
         }
 
+        val platformLabel =
+            if (viaXeFu && platform == GamePlatform.OG_XBOX) "OG Xbox (via backwards compatibility)"
+            else platform.badgeLabel
         val values =
             mapOf(
                 "game" to title,
-                "titleId" to titleId,
-                "platform" to platform.badgeLabel,
-                "ip" to consoleIp,
-                "protocol" to protocolLabel,
-                "console" to consoleIp,
+                "platform" to platformLabel,
+                "gamertag" to gamertag.orEmpty(),
+                "gamerscore" to gamerscore?.toString().orEmpty(),
             )
         val name = DiscordCardText.render(current.nameTemplate, values)
         val details = DiscordCardText.render(current.detailsTemplate, values)
         val state = DiscordCardText.render(current.stateTemplate, values)
-        val caption =
-            DiscordCardText.render("{platform} · {titleId}", values).ifBlank { "Xenon Pulse" }
+        val caption = DiscordCardText.render("{platform}", values).ifBlank { "Xenon Pulse" }
         val buttons = DiscordCardText.buttons(current, igdbUrl)
 
         DiscordNative.nativeSetPresence(
