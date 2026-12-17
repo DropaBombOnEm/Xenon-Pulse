@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 private const val IDLE_TITLE_ID = "00000000"
 
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
-private const val BUNDLED_SEED_VERSION = 12
+private const val BUNDLED_SEED_VERSION = 13
 
 /** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
 private const val INDEX_PASSES = 2
