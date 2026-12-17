@@ -31,8 +31,8 @@ private const val HEADER_RETRY_ATTEMPTS = 2
 private const val HEADER_RETRY_DELAY_MS = 250L
 private const val DIRLIST_ATTEMPTS = 2
 private const val DIRLIST_RETRY_DELAY_MS = 500L
-private const val HEADER_READ_IO_TIMEOUT_MS = 1500
-private const val HEADER_READ_MAX_BYTES = 16 * 1024
+private const val HEADER_READ_IO_TIMEOUT_MS = 1000
+private const val HEADER_READ_MAX_BYTES = 64 * 1024
 
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =

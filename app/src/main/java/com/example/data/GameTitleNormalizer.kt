@@ -27,13 +27,13 @@ object GameTitleNormalizer {
 
   private val JUNK_TAGS =
       Regex(
-          """\s*\((?:NTSC(?:-[JU])?|PAL|J|USA|EUR|KOR|Japan|Region-free|Japanese Version|Asian Version|Updated Version|Unofficial DB Name|XGD3 beta|beta|Demo|GotY)\)\s*""",
+          """\s*\((?:NTSC(?:-[JU])?|PAL|J|USA|EUR|KOR|Japan|Region-free|Japanese Version|Asian Version|Updated Version|Unofficial DB Name|XGD3 beta|beta|Demo|GotY|GOTYE)\)\s*""",
           RegexOption.IGNORE_CASE,
       )
 
   /** Turns a raw string into a clean title: splits run-together words and applies title casing. */
   fun normalize(raw: String?): String {
-    val cleaned = stripJunkTags(stripDiscSuffix(raw)).orEmpty()
+    val cleaned = (stripJunkTags(stripDiscSuffix(raw)) ?: "").replace(Regex("[™®©†‡]"), " ").replace('_', ' ').trim()
     if (cleaned.isEmpty()) return ""
     val split =
         cleaned

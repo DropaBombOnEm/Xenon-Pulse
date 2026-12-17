@@ -44,7 +44,8 @@ object GameTitleRegistry {
     val map = byName360 ?: build360NameIndex(context).also { byName360 = it }
     if (map.isEmpty()) return null
     val cleaned = GameTitleNormalizer.stripDiscSuffix(raw).trim()
-    return map[cleaned] ?: map[GameTitleNormalizer.normalize(cleaned)]
+    val normalised = GameTitleNormalizer.normalize(cleaned)
+    return map[cleaned] ?: map[normalised] ?: map[compressKey(normalised)]
   }
 
   /**
@@ -67,8 +68,9 @@ object GameTitleRegistry {
               if (id.length != 8 || !id.all { it in '0'..'9' || it in 'A'..'F' }) continue
               val cleaned = GameTitleNormalizer.stripDiscSuffix(columns[0])
               if (cleaned.isBlank()) continue
+              val normalised = GameTitleNormalizer.normalize(cleaned)
               val keys =
-                  listOf(cleaned, GameTitleNormalizer.normalize(cleaned))
+                  listOf(cleaned, normalised, compressKey(normalised))
                       .filter { it.isNotBlank() }
                       .distinct()
               for (key in keys) {
@@ -84,6 +86,9 @@ object GameTitleRegistry {
     }
     return result
   }
+
+  /** Whitespace/punctuation-insensitive key: a folder named Halo Combat Evolved and the CSV Halo: Combat Evolved collide. */
+  private fun compressKey(value: String): String = value.lowercase(Locale.US).filter { it.isLetterOrDigit() }
 
   private fun load360(context: Context): Map<String, String> =
       runCatching {
