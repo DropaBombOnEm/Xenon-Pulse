@@ -14,6 +14,7 @@ object GameTitleNormalizer {
   fun stripDiscSuffix(name: String?): String =
       name.orEmpty()
           .replace(Regex("""\s*\((?:Disc|Disk)\s+[0-9A-Za-z]+\)\s*""", RegexOption.IGNORE_CASE), " ")
+          .replace(Regex("""\s*[-–—]\s*(?:Disc|Disk)\s+[0-9A-Za-z]+""", RegexOption.IGNORE_CASE), " ")
           .replace(Regex("""\s+"""), " ")
           .trim()
 

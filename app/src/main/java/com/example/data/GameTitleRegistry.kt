@@ -45,7 +45,15 @@ object GameTitleRegistry {
     if (map.isEmpty()) return null
     val cleaned = GameTitleNormalizer.stripDiscSuffix(raw).trim()
     val normalised = GameTitleNormalizer.normalize(cleaned)
-    return map[cleaned] ?: map[normalised] ?: map[compressKey(normalised)]
+    // Curated folder-name pins win: a typo or odd abbreviation cannot be derived, so they point
+    // straight at the exact title id.
+    FOLDER_NAME_PINS[compressKey(normalised)]?.let { return it }
+    val expanded = expandAbbreviations(normalised).orEmpty()
+    return map[cleaned]
+        ?: map[normalised]
+        ?: map[expanded]
+        ?: map[compressKey(normalised)]
+        ?: map[compressKey(expanded)]
   }
 
   /**
@@ -89,6 +97,66 @@ object GameTitleRegistry {
 
   /** Whitespace/punctuation-insensitive key: a folder named Halo Combat Evolved and the CSV Halo: Combat Evolved collide. */
   private fun compressKey(value: String): String = value.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+
+  /** Folder names that no rule can derive (typos, odd abbreviations) -> exact title id, checked first. */
+  private val FOLDER_NAME_PINS =
+      mapOf(
+          "earthdefensefoce2025" to "44500805",
+          "soldieroffurtunepayback" to "41560802",
+          "halocombatevolved" to "4D5309B1",
+          "aworldsend" to "425607D1",
+          "halo3odstmp" to "4D530877",
+          "sniperelite3" to "464F0803",
+          "silenthillhd" to "4B4E0845",
+          "mercenaries2" to "45410828",
+          "borderlandspresequel" to "545408B4",
+          "fear2" to "575207D3",
+          "hitmanhdtrilogy" to "5351081C",
+          "diabloiiiros" to "394F07D1",
+      )
+
+  /**
+   * Expands common folder-name abbreviations so they match the bundled list: FlatOut UC ->
+   * FlatOut Ultimate Carnage, DMC HD Collection -> Devil May Cry HD Collection, Splinter Cell
+   * D.A -> Double Agent, etc. Only used for name lookups - displayed names come from the registry.
+   */
+  private fun expandAbbreviations(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    var expanded = value.orEmpty()
+    for ((abbrKey, full) in ABBREVIATIONS) {
+      expanded =
+          expanded.replace(
+              abbreviationPattern(abbrKey),
+              " $full ",
+          )
+    }
+    return expanded.replace(Regex("""\s+"""), " ").trim()
+  }
+
+  /** Letter-boundary match that tolerates dots between letters, so D.A and D.A. both expand. */
+  private fun abbreviationPattern(key: String): Regex {
+    val body = key.map { Regex.escape(it.toString()) }.joinToString("\\.?")
+    return Regex("""(?i)(?<![A-Za-z0-9])$body(?![A-Za-z0-9])""")
+  }
+
+  private val ABBREVIATIONS =
+      mapOf(
+          "UC" to "Ultimate Carnage",
+          "ULT" to "Ultimate",
+          "MC" to "Modern Combat",
+          "TCS" to "The Complete Saga",
+          "OTR" to "Off the Record",
+          "POTF" to "Path of the Furon",
+          "ROS" to "Reaper of Souls",
+          "TNO" to "The New Order",
+          "FC" to "Far Cry",
+          "DMC" to "Devil May Cry",
+          "MGS" to "Metal Gear Solid",
+          "DR2" to "Dead Rising 2",
+          "NFS" to "Need for Speed",
+          "DA" to "Double Agent",
+          "VA" to "Virtual Arcade",
+      )
 
   private fun load360(context: Context): Map<String, String> =
       runCatching {

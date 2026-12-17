@@ -435,29 +435,35 @@ class GameCatalogRepository(
 
   private suspend fun resolveCandidateId(ip: String, port: Int, candidate: IndexCandidate): String? {
     if (candidate.givenId != null) return candidate.givenId
-    // Prefer an offline name->id lookup for Games-folder titles so most never need a network read at
-    // all; the XEX/XBE header read is the fallback and is deliberately lean (small byte cap, short
-    // socket timeout) so a stub or disc title like "…GOTY (Disk 1)" cannot stall the pass for minutes.
-    return when {
-      candidate.isOg ->
-          GameTitleRegistry.titleIdForName(context, candidate.name)
-              ?: readXbeTitleIdIndex(ip, port, candidate.name)
-      else ->
-          GameTitleRegistry.titleIdForName360(context, candidate.name)
-              ?: readXexTitleIdIndex(ip, port, candidate.name)
+    return if (candidate.isOg) {
+      GameTitleRegistry.titleIdForName(context, candidate.name)
+          ?: readXbeTitleIdIndex(ip, port, candidate.name, inOgFolder = true)
+    } else {
+      GameTitleRegistry.titleIdForName360(context, candidate.name)
+          // Old-gen titles sometimes live in the 360 Games folder with a .xbe instead of a .xex.
+          ?: GameTitleRegistry.titleIdForName(context, candidate.name)
+          ?: readXexTitleIdIndex(ip, port, candidate.name)
+          ?: readXbeTitleIdIndex(ip, port, candidate.name, inOgFolder = false)
     }
   }
 
-  private suspend fun readXbeTitleIdIndex(ip: String, port: Int, name: String): String? =
-      repeatHeaderRead {
-        xbdmClient.readXbeTitleId(
-            ip,
-            port,
-            "Hdd:\\Games (OG Xbox)\\$name\\default.xbe",
-            soTimeoutMs = HEADER_READ_IO_TIMEOUT_MS,
-            maxReadBytes = HEADER_READ_MAX_BYTES,
-        )
-      }
+  private suspend fun readXbeTitleIdIndex(
+      ip: String,
+      port: Int,
+      name: String,
+      inOgFolder: Boolean,
+  ): String? {
+    val folder = if (inOgFolder) "Hdd:\\Games (OG Xbox)\\$name" else "Hdd:\\Games\\$name"
+    return repeatHeaderRead {
+      xbdmClient.readXbeTitleId(
+          ip,
+          port,
+          "$folder\\default.xbe",
+          soTimeoutMs = HEADER_READ_IO_TIMEOUT_MS,
+          maxReadBytes = HEADER_READ_MAX_BYTES,
+      )
+    }
+  }
 
   private suspend fun readXexTitleIdIndex(ip: String, port: Int, name: String): String? =
       repeatHeaderRead {
