@@ -15,6 +15,7 @@ import java.util.Locale
 object GameTitleRegistry {
 
   private var byId360: Map<String, String>? = null
+  private var byName360: Map<String, String>? = null
 
   /** Best bundled name for a title id, regardless of platform. */
   fun nameFor(context: Context, titleId: String?): String? {
@@ -32,6 +33,57 @@ object GameTitleRegistry {
   /** Reverse lookup: a normalized OG folder name -> its title id (used when enumerating folders). */
   fun titleIdForName(context: Context, name: String?): String? =
       OgTitleRegistry.titleIdForName(context, name)
+
+  /**
+   * Reverse lookup for the 360/XBLA list: normalised folder name -> most frequent title id, so
+   * Games-folder titles resolve offline instead of defaulting to an XBDM XEX header read.
+   */
+  fun titleIdForName360(context: Context, name: String?): String? {
+    val raw = name?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    val map = byName360 ?: build360NameIndex(context).also { byName360 = it }
+    if (map.isEmpty()) return null
+    val cleaned = GameTitleNormalizer.stripDiscSuffix(raw).trim()
+    return map[cleaned] ?: map[GameTitleNormalizer.normalize(cleaned)]
+  }
+
+  /**
+   * Reverse index of the bundled Xbox 360 list: normalised name (dash/hyphen, "Disc"/"Disk" suffix
+   * and junk tags stripped) -> most frequent title id. Lets Games-folder names resolve offline.
+   */
+  private fun build360NameIndex(context: Context): Map<String, String> {
+    val counts = LinkedHashMap<String, LinkedHashMap<String, Int>>()
+    runCatching {
+          context.assets.open(ASSET_360).bufferedReader().useLines { lines ->
+            var headerSkipped = false
+            for (line in lines) {
+              if (!headerSkipped) {
+                headerSkipped = true
+                continue
+              }
+              val columns = parseCsvLine(line)
+              if (columns.size < 2) continue
+              val id = columns[1].trim().uppercase(Locale.US)
+              if (id.length != 8 || !id.all { it in '0'..'9' || it in 'A'..'F' }) continue
+              val cleaned = GameTitleNormalizer.stripDiscSuffix(columns[0])
+              if (cleaned.isBlank()) continue
+              val keys =
+                  listOf(cleaned, GameTitleNormalizer.normalize(cleaned))
+                      .filter { it.isNotBlank() }
+                      .distinct()
+              for (key in keys) {
+                val byName = counts.getOrPut(key) { LinkedHashMap() }
+                byName[id] = (byName[id] ?: 0) + 1
+              }
+            }
+          }
+        }
+    val result = LinkedHashMap<String, String>(counts.size)
+    for ((key, ids) in counts) {
+      result[key] = ids.entries.maxByOrNull { it.value }?.key ?: continue
+    }
+    return result
+  }
 
   private fun load360(context: Context): Map<String, String> =
       runCatching {

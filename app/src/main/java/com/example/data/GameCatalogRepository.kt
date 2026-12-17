@@ -26,11 +26,13 @@ private const val IDLE_TITLE_ID = "00000000"
 private const val BUNDLED_SEED_VERSION = 12
 
 /** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
-private const val INDEX_PASSES = 3
-private const val HEADER_RETRY_ATTEMPTS = 3
-private const val HEADER_RETRY_DELAY_MS = 400L
-private const val DIRLIST_ATTEMPTS = 3
+private const val INDEX_PASSES = 2
+private const val HEADER_RETRY_ATTEMPTS = 2
+private const val HEADER_RETRY_DELAY_MS = 250L
+private const val DIRLIST_ATTEMPTS = 2
 private const val DIRLIST_RETRY_DELAY_MS = 500L
+private const val HEADER_READ_IO_TIMEOUT_MS = 1500
+private const val HEADER_READ_MAX_BYTES = 16 * 1024
 
 /** True when the console reports no running title (dash / idle). */
 internal fun isIdleTitleId(rawTitleId: String?): Boolean =
@@ -389,6 +391,7 @@ class GameCatalogRepository(
     var added = 0
     val unresolved = mutableListOf<IndexCandidate>()
     candidates.forEachIndexed { index, candidate ->
+      _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = candidate.name, done = index + 1, total = candidates.size)
       val resolvedId = resolveCandidateId(ip, port, candidate)
       if (resolvedId == null) {
         // Keep it for the next pass instead of silently dropping the game from the user's library.
@@ -431,13 +434,40 @@ class GameCatalogRepository(
 
   private suspend fun resolveCandidateId(ip: String, port: Int, candidate: IndexCandidate): String? {
     if (candidate.givenId != null) return candidate.givenId
-    return if (candidate.isOg) {
-      GameTitleRegistry.titleIdForName(context, candidate.name)
-          ?: repeatHeaderRead { xbdmClient.readXbeTitleId(ip, port, "Hdd:\\Games (OG Xbox)\\${candidate.name}\\default.xbe") }
-    } else {
-      repeatHeaderRead { readXexTitleId(ip, port, "Hdd:\\Games\\${candidate.name}\\default.xex") }
+    // Prefer an offline name->id lookup for Games-folder titles so most never need a network read at
+    // all; the XEX/XBE header read is the fallback and is deliberately lean (small byte cap, short
+    // socket timeout) so a stub or disc title like "…GOTY (Disk 1)" cannot stall the pass for minutes.
+    return when {
+      candidate.isOg ->
+          GameTitleRegistry.titleIdForName(context, candidate.name)
+              ?: readXbeTitleIdIndex(ip, port, candidate.name)
+      else ->
+          GameTitleRegistry.titleIdForName360(context, candidate.name)
+              ?: readXexTitleIdIndex(ip, port, candidate.name)
     }
   }
+
+  private suspend fun readXbeTitleIdIndex(ip: String, port: Int, name: String): String? =
+      repeatHeaderRead {
+        xbdmClient.readXbeTitleId(
+            ip,
+            port,
+            "Hdd:\\Games (OG Xbox)\\$name\\default.xbe",
+            soTimeoutMs = HEADER_READ_IO_TIMEOUT_MS,
+            maxReadBytes = HEADER_READ_MAX_BYTES,
+        )
+      }
+
+  private suspend fun readXexTitleIdIndex(ip: String, port: Int, name: String): String? =
+      repeatHeaderRead {
+        readXexTitleId(
+            ip,
+            port,
+            "Hdd:\\Games\\$name\\default.xex",
+            soTimeoutMs = HEADER_READ_IO_TIMEOUT_MS,
+            maxReadBytes = HEADER_READ_MAX_BYTES,
+        )
+      }
 
   /** A null is both "unreadable" and "failed": give the read a couple more attempts before giving up. */
   private suspend fun repeatHeaderRead(read: () -> String?): String? {

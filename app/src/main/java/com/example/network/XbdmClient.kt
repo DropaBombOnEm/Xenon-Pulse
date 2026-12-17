@@ -175,11 +175,17 @@ class XbdmClient {
   }
 
   /** Reads an Original Xbox title id out of the first 4 KB of the XBE at [path]. Blocking — call from IO. */
-  internal fun readXbeTitleId(ip: String, port: Int, path: String): String? =
+  internal fun readXbeTitleId(
+      ip: String,
+      port: Int,
+      path: String,
+      soTimeoutMs: Int = 3000,
+      maxReadBytes: Int = 8 * 1024,
+  ): String? =
       runCatching {
             java.net.Socket().use { socket ->
               socket.connect(InetSocketAddress(ip, port), 2500)
-              socket.soTimeout = 3000
+              socket.soTimeout = soTimeoutMs
               val input = socket.getInputStream()
               val out = socket.getOutputStream()
               out.write("getfile name=\"$path\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
@@ -187,7 +193,7 @@ class XbdmClient {
               val buffer = java.io.ByteArrayOutputStream()
               val chunk = ByteArray(2048)
               var id: String? = null
-              while (buffer.size() < 8192) {
+              while (buffer.size() < maxReadBytes) {
                 val n = try { input.read(chunk) } catch (_: Exception) { break }
                 if (n <= 0) break
                 buffer.write(chunk, 0, n)
@@ -522,35 +528,41 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
  * Reads the running .xex over XBDM and pulls its title id out of the XEX2 execution info. This is the
  * only way to identify package or disc launches, whose paths carry no title id.
  */
-internal fun readXexTitleId(ip: String, port: Int, path: String): String? =
-    runCatching {
-          java.net.Socket().use { socket ->
-            socket.connect(java.net.InetSocketAddress(ip, port), 2500)
-            socket.soTimeout = 2500
-            val input = socket.getInputStream()
-            val out = socket.getOutputStream()
-            out.write("getfile name=\"$path\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
-            out.flush()
-            val buffer = java.io.ByteArrayOutputStream()
-            val chunk = ByteArray(8192)
-            var titleId: String? = null
-            while (buffer.size() < 64 * 1024) {
-              val n = try { input.read(chunk) } catch (_: Exception) { break }
-              if (n <= 0) break
-              buffer.write(chunk, 0, n)
-              titleId = parseXexTitleId(buffer.toByteArray())
-              if (titleId != null) break
-              val text = buffer.toString(Charsets.US_ASCII)
-              if (text.contains("denied") || text.contains("not found") ||
-                  Regex("""[45]\d\d[ -]""").containsMatchIn(text)
-              ) {
-                break
+  internal fun readXexTitleId(
+      ip: String,
+      port: Int,
+      path: String,
+      soTimeoutMs: Int = 2500,
+      maxReadBytes: Int = 64 * 1024,
+  ): String? =
+      runCatching {
+            java.net.Socket().use { socket ->
+              socket.connect(InetSocketAddress(ip, port), 2500)
+              socket.soTimeout = soTimeoutMs
+              val input = socket.getInputStream()
+              val out = socket.getOutputStream()
+              out.write("getfile name=\"$path\" offset=0 length=4096\r\n".toByteArray(Charsets.US_ASCII))
+              out.flush()
+              val buffer = java.io.ByteArrayOutputStream()
+              val chunk = ByteArray(8192)
+              var titleId: String? = null
+              while (buffer.size() < maxReadBytes) {
+                val n = try { input.read(chunk) } catch (_: Exception) { break }
+                if (n <= 0) break
+                buffer.write(chunk, 0, n)
+                titleId = parseXexTitleId(buffer.toByteArray())
+                if (titleId != null) break
+                val text = buffer.toString(Charsets.US_ASCII)
+                if (text.contains("denied") || text.contains("not found") ||
+                    Regex("""[45]\d\d[ -]""").containsMatchIn(text)
+                ) {
+                  break
+                }
               }
+              titleId
             }
-            titleId
           }
-        }
-        .getOrNull()
+          .getOrNull()
 
 /**
  * Parses an XEX2 header and returns its title id.
