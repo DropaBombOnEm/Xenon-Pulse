@@ -837,6 +837,13 @@ private fun MetadataRow(row: MetaRow, striped: Boolean) {
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically,
           ) {
+            if (row.detail.isNotBlank()) {
+              Text(
+                  text = row.detail,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             row.badge?.let { badgeRes ->
               Image(
                   painter = painterResource(id = badgeRes),
@@ -844,21 +851,6 @@ private fun MetadataRow(row: MetaRow, striped: Boolean) {
                   contentScale = ContentScale.Fit,
                   modifier = Modifier.height(38.dp).width(26.dp),
               )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-              Text(
-                  text = row.code,
-                  style = MaterialTheme.typography.bodySmall,
-                  fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.onSurface,
-              )
-              if (row.detail.isNotBlank()) {
-                Text(
-                    text = row.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
             }
           }
       is MetaRow.Pairs ->
