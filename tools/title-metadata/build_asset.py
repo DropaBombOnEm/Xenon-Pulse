@@ -5,7 +5,7 @@ shipped as app/src/main/assets/title_metadata.tsv.
 
 Every indexed title id gets exactly one row. High-confidence IGDB matches supply the
 display name and the full field set; everything else keeps the catalogue/index data
-(x360db developer/publisher/date/genre/boxart or the bundled name).
+(x360db developer/publisher/date/genre/boxart or the bundled name). IGDB-less titles can be hand-filled via manual_entries.tsv.
 
 Duplicate ids for the same game (retail, Platinum Hits, region SKUs - all resolving to the
 same IGDB record) are merged into one canonical row; alternateTitleIds keeps every dropped
@@ -33,6 +33,7 @@ INDEX = os.path.join(ROOT, "title_index.tsv")
 RESOLVED = os.path.join(ROOT, "resolved.tsv")
 DETAILS = os.path.join(ROOT, "details.tsv")
 DESCRIPTIONS = os.path.join(ROOT, "descriptions.tsv")
+MANUAL = os.path.join(ROOT, "manual_entries.tsv")
 OUT = os.path.join(ASSETS, "title_metadata.tsv")
 CONF_MIN = 55          # matches weaker than this keep the catalogue data instead
 COVER_BASE = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/"
@@ -162,11 +163,15 @@ def main():
     for cols in read_tsv(DESCRIPTIONS):
         if len(cols) >= 2:
             descriptions[cols[0].upper()] = cols
+    manual = {}
+    for cols in read_tsv(MANUAL):
+        if cols and cols[0]:
+            manual[cols[0].upper()] = cols
 
     index = read_tsv(INDEX)
     out = open(OUT, "w", encoding="utf-8", newline="\n")
     out.write("# " + "\t".join(COLUMNS) + "\n")
-    matched = low = detailed = merged = 0
+    matched = low = detailed = merged = manual_used = 0
     canonical = {}
     order = []
     for cols in index:
@@ -224,6 +229,36 @@ def main():
                 row["synopsis"] = description[1]
             if not row["storyline"] and len(description) > 2:
                 row["storyline"] = description[2]
+        entry = manual.get(row["titleId"])
+        if entry and not row["igdbId"]:
+            entry = entry + [""] * 12
+            if entry[1]:
+                row["name"] = entry[1]
+            if entry[2]:
+                row["developer"] = entry[2]
+            if entry[3]:
+                row["publisher"] = entry[3]
+            if entry[4]:
+                row["releaseDate"] = entry[4]
+            if entry[5]:
+                row["genres"] = entry[5]
+            if entry[6]:
+                row["themes"] = entry[6]
+            if entry[7]:
+                row["gameModes"] = entry[7]
+            if entry[8]:
+                row["perspectives"] = entry[8]
+            if entry[9]:
+                row["platforms"] = entry[9]
+            if entry[10]:
+                row["keywords"] = entry[10]
+            if entry[11]:
+                row["altTitles"] = entry[11]
+            if entry[12]:
+                row["synopsis"] = entry[12]
+            if entry[13]:
+                row["storyline"] = entry[13]
+            manual_used += 1
         row["releaseDate"] = format_date(row["releaseDate"])
         row["releaseDates"] = clean_release_dates(row["releaseDates"])
         row["platforms"] = row["platforms"].replace("PC (Microsoft Windows)", "PC (Windows)")
@@ -260,6 +295,7 @@ def main():
     print("index rows:", len(index), "igdb-matched:", matched,
           "with rich details:", detailed, "kept catalogue data:", low)
     print("rows after dedupe:", len(order), "merged title ids:", merged)
+    print("manual-filled rows:", manual_used)
     print("wrote", OUT, os.path.getsize(OUT), "bytes")
 
 
