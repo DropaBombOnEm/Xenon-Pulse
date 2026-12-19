@@ -133,13 +133,25 @@ fun DiscordSettingsCard(
       ToggleRow("Send boxart as the large image", settings.showBoxart) {
         onUpdate(settings.copy(showBoxart = it))
       }
+      ToggleRow("Use 1:1 Icons For Presence", settings.useOneToOneIcons) {
+        onUpdate(settings.copy(useOneToOneIcons = it))
+      }
+      Text(
+          "When on, the large image uses MobCat's square game icon for the running title id "
+              + "(https://github.com/MobCat/MobCats-original-xbox-game-list/tree/main/icon for "
+              + "Original Xbox, https://github.com/MobCat/MobCats-xbox-360-game-list/tree/main/icon "
+              + "for Xbox 360). Titles MobCat has not indexed fall back to the boxart list.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       ToggleRow("Show elapsed timer", settings.showTimer) {
         onUpdate(settings.copy(showTimer = it))
       }
       Text(
           "Image source: " +
               (settings.customImageUrl.trim().takeIf { it.startsWith("https://") }
-                  ?: if (!settings.showBoxart) "none"
+                  ?: if (!settings.showBoxart && !settings.useOneToOneIcons) "none"
+                  else if (settings.useOneToOneIcons) "MobCat 1:1 icon (https, verified)"
                   else "boxart (https, verified)"),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,

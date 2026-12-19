@@ -17,6 +17,7 @@ data class DiscordSettings(
     val showTimer: Boolean = true,
     val showBoxart: Boolean = true,
     val customImageUrl: String = "",
+    val useOneToOneIcons: Boolean = false,
     val button1Enabled: Boolean = false,
     val button2Enabled: Boolean = false,
 ) {
@@ -51,6 +52,23 @@ object DiscordCardText {
   /** Generic 360 sphere used as the last-resort image when a title has none of its own. */
   const val FALLBACK_ARTWORK_URL =
       "https://www.gamespot.com/wp-content/uploads/original/1601/16018044/4689246-xbox-11.jpg"
+
+  /** MobCat's square game icons, keyed by title id (`icon/<first4>/<titleId>.png`). */
+  const val MOBCAT_OG_ICON_BASE =
+      "https://raw.githubusercontent.com/MobCat/MobCats-original-xbox-game-list/main/icon"
+  const val MOBCAT_360_ICON_BASE =
+      "https://raw.githubusercontent.com/MobCat/MobCats-xbox-360-game-list/main/icon"
+
+  /**
+   * The MobCat 1:1 game icon for a title id, or null for an id that is not a real 8-hex retail
+   * title (dashboards, idle, homebrew) or an id MobCat does not index.
+   */
+  fun oneToOneIconUrl(titleId: String?, platform: GamePlatform?): String? {
+    val id = titleId?.trim()?.uppercase(java.util.Locale.US).orEmpty()
+    if (id.length != 8 || id.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+    val repo = if (platform == GamePlatform.OG_XBOX) MOBCAT_OG_ICON_BASE else MOBCAT_360_ICON_BASE
+    return "$repo/${id.take(4)}/$id.png"
+  }
 
   fun render(template: String, values: Map<String, String>): String {
     var out = template
@@ -97,18 +115,27 @@ object DiscordCardText {
   ): List<String> {
     val custom = settings.customImageUrl.trim()
     if (custom.startsWith("https://")) return listOf(custom.take(300))
-    if (!settings.showBoxart) return emptyList()
-    val candidates =
-        com.example.data.ArtworkSources.candidates(
-            boxartUrl = boxartUrl,
-            titleId = titleId,
-            title = title,
-            platform = platform,
-            includeX360Db = true,
-        )
+    if (!settings.showBoxart && !settings.useOneToOneIcons) return emptyList()
+    val candidates = mutableListOf<String>()
+    // MobCat's square game icons win when the toggle is on: they are keyed by title id (best
+    // fidelity), then the usual boxart list backs up any title id MobCat has not indexed yet.
+    if (settings.useOneToOneIcons) {
+      oneToOneIconUrl(titleId, platform)?.let { candidates += it }
+    }
+    if (settings.showBoxart) {
+      candidates +=
+          com.example.data.ArtworkSources.candidates(
+              boxartUrl = boxartUrl,
+              titleId = titleId,
+              title = title,
+              platform = platform,
+              includeX360Db = true,
+          )
+    }
     // Dashboards, homebrew and unknown titles have no cover of their own, and a dead upstream URL
     // would otherwise leave Discord with an empty large image. Append a generic Xbox sphere as the
     // last resort so a card always has verified artwork.
-    return candidates + FALLBACK_ARTWORK_URL
+    candidates += FALLBACK_ARTWORK_URL
+    return candidates.distinct()
   }
 }

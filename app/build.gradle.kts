@@ -71,6 +71,9 @@ android {
     // Required: the Discord AAR carries its native side as a prefab CMake package.
     prefab = true
   }
+  androidResources {
+    noCompress += listOf("jpg", "png")
+  }
   externalNativeBuild {
     cmake {
       path = file("src/main/cpp/CMakeLists.txt")
@@ -81,6 +84,8 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  // Offline screenshots + video thumbnails ship in a Play Asset Delivery pack.
+  assetPacks += listOf(":media_asset_pack")
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -116,6 +121,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  // Play Asset Delivery: fetches/stores the offline media pack from a Settings-screen button.
+  implementation("com.google.android.play:asset-delivery-ktx:2.2.2")
   // Wraps Google's IFrame Player API in a WebView: handles the client identity YouTube's terms
   // require (origin = https://<application id>), the player lifecycle and fullscreen hand-off.
   // The library asks for lifecycle 2.9.4, which drags the whole Compose set past the BOM's 1.7.0 and

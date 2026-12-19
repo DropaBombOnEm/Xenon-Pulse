@@ -34,6 +34,7 @@ RESOLVED = os.path.join(ROOT, "resolved.tsv")
 DETAILS = os.path.join(ROOT, "details.tsv")
 DESCRIPTIONS = os.path.join(ROOT, "descriptions.tsv")
 MANUAL = os.path.join(ROOT, "manual_entries.tsv")
+NAME_OVERRIDES = os.path.join(ROOT, "name_overrides.tsv")
 OUT = os.path.join(ASSETS, "title_metadata.tsv")
 CONF_MIN = 55          # matches weaker than this keep the catalogue data instead
 COVER_BASE = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/"
@@ -168,6 +169,11 @@ def main():
         if cols and cols[0]:
             manual[cols[0].upper()] = cols
 
+    overrides = {}
+    for cols in read_tsv(NAME_OVERRIDES):
+        if len(cols) >= 2 and cols[0]:
+            overrides[cols[0].upper()] = cols[1]
+
     index = read_tsv(INDEX)
     out = open(OUT, "w", encoding="utf-8", newline="\n")
     out.write("# " + "\t".join(COLUMNS) + "\n")
@@ -259,6 +265,9 @@ def main():
             if entry[13]:
                 row["storyline"] = entry[13]
             manual_used += 1
+        override = overrides.get(row["titleId"])
+        if override:
+            row["name"] = override
         row["releaseDate"] = format_date(row["releaseDate"])
         row["releaseDates"] = clean_release_dates(row["releaseDates"])
         row["platforms"] = row["platforms"].replace("PC (Microsoft Windows)", "PC (Windows)")

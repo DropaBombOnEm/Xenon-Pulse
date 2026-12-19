@@ -38,6 +38,7 @@ class PreferencesStore(private val context: Context) {
     val DISCORD_STATE = stringPreferencesKey("discord_state_template")
     val DISCORD_TIMER = booleanPreferencesKey("discord_show_timer")
     val DISCORD_BOXART = booleanPreferencesKey("discord_show_boxart")
+    val DISCORD_ONE_TO_ONE_ICONS = booleanPreferencesKey("discord_1_to_1_icons")
     val DISCORD_BTN1_ENABLED = booleanPreferencesKey("discord_btn1_enabled")
     val DISCORD_BTN2_ENABLED = booleanPreferencesKey("discord_btn2_enabled")
 
@@ -82,6 +83,7 @@ class PreferencesStore(private val context: Context) {
             showTimer = prefs[Keys.DISCORD_TIMER] ?: true,
             showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
             customImageUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
+            useOneToOneIcons = prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] ?: false,
             button1Enabled = prefs[Keys.DISCORD_BTN1_ENABLED] ?: false,
             button2Enabled = prefs[Keys.DISCORD_BTN2_ENABLED] ?: false,
         )
@@ -99,6 +101,7 @@ class PreferencesStore(private val context: Context) {
       prefs[Keys.DISCORD_TIMER] = settings.showTimer
       prefs[Keys.DISCORD_BOXART] = settings.showBoxart
       prefs[Keys.DISCORD_IMAGE] = settings.customImageUrl.trim()
+      prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] = settings.useOneToOneIcons
       prefs[Keys.DISCORD_BTN1_ENABLED] = settings.button1Enabled
       prefs[Keys.DISCORD_BTN2_ENABLED] = settings.button2Enabled
     }

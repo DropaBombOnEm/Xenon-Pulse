@@ -25,3 +25,10 @@ commit_msg.txt
 install*.log
 install*_seed.txt
 install*_waiting.txt
+
+# Local testing / bundletool artifacts
+*.apks
+/tools/bundletool-all-*.jar
+/*_log.txt
+/bundletool_*.txt
+

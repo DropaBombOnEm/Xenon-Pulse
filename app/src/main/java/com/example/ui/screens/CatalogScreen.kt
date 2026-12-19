@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.MediaStore
 import com.example.data.TitleMetadata
 import com.example.data.local.GameMetadataEntity
 import com.example.model.EnrichProgress
@@ -632,9 +633,26 @@ private fun GameDetailSheetContent(
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var playingVideo by remember { mutableStateOf<String?>(null) }
 
+    // Local-first media: bundled screenshots/thumbnails load as file:// URIs (offline); anything not
+    // in the pack falls back to the remote IGDB/YouTube URL.
+    val shots =
+        remember(bundleContext, bundled, game.titleId) {
+          bundled
+              ?.screenshots
+              ?.mapIndexed { index, id ->
+                MediaStore.localScreenshotUri(bundleContext, game.titleId, id)
+                    ?: bundled.screenshotUrls[index]
+              }
+              .orEmpty()
+        }
+
     if (bundled != null) {
-      ScreenshotStrip(urls = bundled.screenshotUrls, onOpen = { index -> viewerIndex = index })
-      VideoStrip(videoIds = bundled.videos, onPlay = { id -> playingVideo = id })
+      ScreenshotStrip(urls = shots, onOpen = { index -> viewerIndex = index })
+      VideoStrip(
+          videoIds = bundled.videos,
+          onPlay = { id -> playingVideo = id },
+          titleId = game.titleId,
+      )
     }
 
     val facts = bundled
@@ -672,7 +690,6 @@ private fun GameDetailSheetContent(
         }
     )
 
-    val shots = bundled?.screenshotUrls.orEmpty()
     viewerIndex?.let { index ->
       ScreenshotViewer(urls = shots, startIndex = index) { viewerIndex = null }
     }

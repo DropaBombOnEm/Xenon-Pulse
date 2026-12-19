@@ -72,4 +72,24 @@ class CatalogRegistryAssetsTest {
     assertTrue(resolved.igdbUrl!!.startsWith("https://www.igdb.com/games/"))
     assertTrue(resolved.coverUrl!!.startsWith("https://images.igdb.com/"))
   }
+
+  @Test
+  fun `007 titles drop the James Bond prefix but keep their igdb page`() {
+    val metadata = TitleMetadata.parse(assetLines("title_metadata.tsv"))
+
+    assertEquals("007: Agent Under Fire", metadata["4541000D"]!!.title)
+    assertEquals("007: Nightfire", metadata["45410026"]!!.title)
+    assertEquals("007: Everything or Nothing", metadata["45410042"]!!.title)
+    assertEquals("007: From Russia with Love", metadata["45410079"]!!.title)
+    assertEquals("007: Quantum of Solace", metadata["415607FF"]!!.title)
+    assertEquals("007: Blood Stone", metadata["4156081F"]!!.title)
+    assertEquals("GoldenEye 007: Reloaded", metadata["415608AF"]!!.title)
+    assertEquals("GoldenEye: Rogue Agent", metadata["4541005D"]!!.title)
+    assertEquals("007 Legends", metadata["415608D8"]!!.title)
+    // The corrected display name still points at the right IGDB page.
+    assertEquals(
+        "https://www.igdb.com/games/james-bond-007-agent-under-fire",
+        metadata["4541000D"]!!.igdbUrl,
+    )
+  }
 }

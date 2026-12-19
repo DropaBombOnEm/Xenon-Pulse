@@ -114,6 +114,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BundledGameInfo
 import com.example.data.CoverStore
+import com.example.data.MediaStore
 import com.example.data.VideoLinks
 import com.example.data.local.ConsoleProfileEntity
 import com.example.model.ConnectionStatus
@@ -1108,14 +1109,24 @@ fun ScreenshotViewer(urls: List<String>, startIndex: Int, onDismiss: () -> Unit)
 
 /** Video thumbnails; tapping one streams it in-app (nothing is downloaded). */
 @Composable
-fun VideoStrip(videoIds: List<String>, onPlay: (String) -> Unit, modifier: Modifier = Modifier) {
+fun VideoStrip(
+    videoIds: List<String>,
+    onPlay: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    titleId: String? = null,
+) {
   if (videoIds.isEmpty()) return
   SectionLabel("Videos")
+  val context = LocalContext.current
   Row(
       modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     videoIds.take(6).forEach { id ->
+      val thumbUrl =
+          remember(titleId, id) {
+            MediaStore.localVideoThumbUri(context, titleId, id) ?: VideoLinks.thumbnailUrl(id)
+          }
       Box(
           modifier =
               Modifier.size(width = 176.dp, height = 99.dp)
@@ -1124,7 +1135,7 @@ fun VideoStrip(videoIds: List<String>, onPlay: (String) -> Unit, modifier: Modif
                   .clickable { onPlay(id) }
       ) {
         AsyncImage(
-            model = VideoLinks.thumbnailUrl(id),
+            model = thumbUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

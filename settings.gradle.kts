@@ -27,3 +27,4 @@ dependencyResolutionManagement {
 rootProject.name = "Xenon Pulse"
 
 include(":app")
+include(":media_asset_pack")

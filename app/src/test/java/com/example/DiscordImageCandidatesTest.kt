@@ -89,4 +89,55 @@ class DiscordImageCandidatesTest {
         ),
     )
   }
+
+  @Test
+  fun `an og title id prefers the mobcat og icon when toggled on`() {
+    val urls =
+        DiscordCardText.imageCandidates(
+            null,
+            "4D4A000D",
+            "BloodRayne 2",
+            GamePlatform.OG_XBOX,
+            settings.copy(useOneToOneIcons = true),
+        )
+
+    assertEquals(
+        "https://raw.githubusercontent.com/MobCat/MobCats-original-xbox-game-list/main/icon/4D4A/4D4A000D.png",
+        urls.first(),
+    )
+    assertTrue(urls.drop(1).dropLast(1).all { it.contains("Microsoft_-_Xbox/") })
+    assertEquals(DiscordCardText.FALLBACK_ARTWORK_URL, urls.last())
+  }
+
+  @Test
+  fun `a 360 title id prefers the mobcat 360 icon when toggled on`() {
+    val urls =
+        DiscordCardText.imageCandidates(
+            null,
+            "4D5307D5",
+            "Gears of War",
+            GamePlatform.XBOX_360,
+            settings.copy(useOneToOneIcons = true),
+        )
+
+    assertEquals(
+        "https://raw.githubusercontent.com/MobCat/MobCats-xbox-360-game-list/main/icon/4D53/4D5307D5.png",
+        urls.first(),
+    )
+  }
+
+  @Test
+  fun `icon toggle still works when boxart is switched off`() {
+    val urls =
+        DiscordCardText.imageCandidates(
+            null,
+            "4D4A000D",
+            "BloodRayne 2",
+            GamePlatform.OG_XBOX,
+            settings.copy(showBoxart = false, useOneToOneIcons = true),
+        )
+
+    assertTrue(urls.first().contains("MobCat"))
+    assertEquals(DiscordCardText.FALLBACK_ARTWORK_URL, urls.last())
+  }
 }

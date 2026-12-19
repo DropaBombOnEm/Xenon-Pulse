@@ -5,4 +5,5 @@ plugins {
   alias(libs.plugins.google.devtools.ksp) apply false
   alias(libs.plugins.secrets) apply false
   alias(libs.plugins.google.services) apply false
+  id("com.android.asset-pack") version "9.1.1" apply false
 }
