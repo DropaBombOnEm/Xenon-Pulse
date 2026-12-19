@@ -306,10 +306,14 @@ class GameCatalogRepository(
         val candidates = mutableListOf<IndexCandidate>()
         for (id in contentIds) candidates += IndexCandidate(givenId = id, name = "Title $id", isOg = false)
         for (entry in gamesEntries) {
+          val clean = GameTitleNormalizer.sanitize(entry)
           if (entry.matches(Regex("[0-9A-F]{8}"))) candidates += IndexCandidate(givenId = entry, name = "Title $entry", isOg = false)
-          else candidates += IndexCandidate(givenId = null, name = entry, isOg = false)
+          else candidates += IndexCandidate(givenId = null, name = clean.ifBlank { entry }, isOg = false)
         }
-        for (entry in ogEntries) candidates += IndexCandidate(givenId = null, name = entry, isOg = true)
+        for (entry in ogEntries) {
+          val clean = GameTitleNormalizer.sanitize(entry)
+          candidates += IndexCandidate(givenId = null, name = clean.ifBlank { entry }, isOg = true)
+        }
 
         if (candidates.isEmpty()) {
           _enrichProgress.value =

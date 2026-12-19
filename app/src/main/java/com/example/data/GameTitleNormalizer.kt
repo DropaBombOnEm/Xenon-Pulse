@@ -10,6 +10,27 @@ import java.util.Locale
  */
 object GameTitleNormalizer {
 
+  /**
+   * Removes control characters, stray nulls/whitespace and the U+FFFD replacement char, and
+   * collapses runs of whitespace. Raw console headers (XBE certs, TitleMeta.xbx, folder names) can
+   * contain padding/nulls or mis-decoded bytes that otherwise render as random symbols in the UI.
+   */
+  fun sanitize(raw: String?): String =
+      raw
+          ?.map { ch ->
+            when {
+              ch == '\uFFFD' -> ' '
+              ch == '\r' -> ' '
+              ch == '\n' -> ' '
+              ch.isISOControl() || ch == '\u0000' -> ' '
+              else -> ch
+            }
+          }
+          ?.joinToString("")
+          ?.replace(Regex("""\s+"""), " ")
+          ?.trim()
+          .orEmpty()
+
   /** Drops a disc qualifier: "Foo (Disc 1)" / "Foo (Disk 1)" -> "Foo", "Foo (Disc 2) (Multiplayer)" -> "Foo (Multiplayer)". */
   fun stripDiscSuffix(name: String?): String =
       name.orEmpty()

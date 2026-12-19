@@ -32,8 +32,12 @@ object CoverStore {
   }
 
   /**
-   * Decodes the bundled cover synchronously (~5 KB 90x128 JPEG, sub-millisecond read, ~1-2 ms
+   * Decodes the bundled cover synchronously (~5 KB 90x128 JPEG: sub-millisecond read, ~1-2 ms
    * decode) so a card paints its real cover in the same frame - no placeholder flash on scroll.
+   *
+   * Decoding happens from a fully-read byte array: `BitmapFactory.decodeStream` can fail on a raw
+   * asset stream (no mark/reset for JPEG SOF probing), which silently sent rows back to the async
+   * Coil path and re-introduced the flash. A buffered decode is kept as a second chance.
    */
   fun decodeCover(context: Context, titleId: String?): ImageBitmap? {
     val id = titleId?.trim()?.uppercase(Locale.US) ?: return null
@@ -45,11 +49,22 @@ object CoverStore {
                 .orEmpty()
                 .also { names = it }
     if (!known.contains("$id.jpg")) return null
-    return runCatching {
-      context.assets.open("$DIR/$id.jpg").use { stream ->
-        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-      }
+    val startedAt = System.nanoTime()
+    val bitmap = runCatching {
+      val bytes = context.assets.open("$DIR/$id.jpg").use { it.readBytes() }
+      val options =
+          BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+          }
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+          ?: BitmapFactory.decodeStream(java.io.BufferedInputStream(bytes.inputStream()))
     }.getOrNull()
+    val tookMs = (System.nanoTime() - startedAt) / 1_000_000L
+    android.util.Log.d(
+        "Cover",
+        "decode $id ok=${bitmap != null} ${tookMs}ms (${android.os.Process.myTid()})")
+    return bitmap?.asImageBitmap()
   }
 
   private const val DIR = "covers"

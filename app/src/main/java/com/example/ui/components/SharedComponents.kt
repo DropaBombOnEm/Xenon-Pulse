@@ -88,6 +88,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -396,9 +397,9 @@ fun LanScanDialog(
             Text(
                 text =
                     if (scanProgress.isFinished) {
-                      "Scanned ${scanProgress.subnetPrefix}.1â€“254 â€¢ Found ${scanProgress.discovered.size} console(s)"
+                      "Scanned ${scanProgress.subnetPrefix}.1-254 | Found ${scanProgress.discovered.size} console(s)"
                     } else {
-                      "Scanning ${scanProgress.subnetPrefix}.* (${scanProgress.scannedHosts}/${scanProgress.totalHosts})â€¦"
+                      "Scanning ${scanProgress.subnetPrefix}.* (${scanProgress.scannedHosts}/${scanProgress.totalHosts})..."
                     },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -446,7 +447,7 @@ fun LanScanDialog(
                           if (console.hasXbdm) add("XBDM :${console.xbdmPort}")
                         }
                         Text(
-                            text = protocols.joinToString(" â€¢ "),
+                            text = protocols.joinToString(" | "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -655,6 +656,9 @@ fun GameCover(
   val localBitmap = remember(titleId) { CoverStore.decodeCover(context, titleId) }
   val cover = localCover ?: remoteUrl
   val fallbackPainter = painterResource(id = artRes ?: R.drawable.ic_xbox_logo)
+  // A row with a bundled cover should never flash the platform art while its image loads: if the
+  // synchronous decode failed somehow, show a neutral surface until Coil paints the same asset.
+  val asyncPlaceholder = if (localCover != null) ColorPainter(Color.Transparent) else fallbackPainter
 
   when {
     localBitmap != null ->
@@ -670,9 +674,9 @@ fun GameCover(
             contentDescription = stringResource(id = R.string.cd_game_cover),
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize(),
-            placeholder = fallbackPainter,
-            error = fallbackPainter,
-            fallback = fallbackPainter,
+            placeholder = asyncPlaceholder,
+            error = asyncPlaceholder,
+            fallback = asyncPlaceholder,
         )
     artRes != null ->
         Image(

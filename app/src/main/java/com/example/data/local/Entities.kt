@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.model.GamePlatform
 import com.example.model.ProtocolMode
@@ -22,7 +23,15 @@ data class ConsoleProfileEntity(
       ProtocolMode.entries.firstOrNull { it.name == protocolMode } ?: ProtocolMode.AUTO
 }
 
-@Entity(tableName = "games")
+@Entity(
+    tableName = "games",
+    indices =
+        [
+          Index(value = ["installedOnConsole"]),
+          Index(value = ["platform"]),
+          Index(value = ["title"]),
+        ],
+)
 data class GameMetadataEntity(
     @PrimaryKey val titleId: String,
     val title: String,

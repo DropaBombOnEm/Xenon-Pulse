@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ConsoleProfileEntity::class, GameMetadataEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -62,6 +62,16 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("ALTER TABLE console_profiles ADD COLUMN macAddresses TEXT NOT NULL DEFAULT ''")
           }
         }
+
+    /** The catalogue screens filter and ORDER BY these columns constantly; index them. */
+    private val MIGRATION_6_7 =
+        object : Migration(6, 7) {
+          override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_games_installedOnConsole ON games (installedOnConsole)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_games_platform ON games (platform)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_games_title ON games (title)")
+          }
+        }
     fun getInstance(context: Context): AppDatabase {
       return INSTANCE
           ?: synchronized(this) {
@@ -71,7 +81,8 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "xenon_pulse_db",
                     )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     .fallbackToDestructiveMigration(dropAllTables = false)
                     .build()
                     .also { INSTANCE = it }

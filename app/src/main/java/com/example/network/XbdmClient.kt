@@ -1,5 +1,6 @@
 package com.example.network
 
+import com.example.data.GameTitleNormalizer
 import com.example.model.ConsolePollResult
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -334,9 +335,9 @@ internal fun parseXbeIdentity(bytes: ByteArray): XefuDiscIdentity? {
   val titleId = readU32Le(bytes, cert + 8)
   if (titleId == 0u) return null
   val name =
-      String(bytes.copyOfRange(cert + 12, cert + 92), Charsets.UTF_16LE)
-          .substringBefore(Char(0))
-          .trim()
+      GameTitleNormalizer.sanitize(
+          String(bytes.copyOfRange(cert + 12, cert + 92), Charsets.UTF_16LE)
+              .substringBefore(Char(0)))
   // Region and disc number follow the media-type word. The ratings word is not exposed: repacked
   // XBEs carry values that do not match the ESRB table, so it would be a guess.
   var region: String? = null
@@ -468,13 +469,16 @@ private fun readTitleMetaName(ip: String, port: Int): String? =
  */
 internal fun parseTitleMetaName(text: String?): String? {
   if (text.isNullOrBlank()) return null
-  return text
-      .lineSequence()
-      .map { it.trim() }
-      .firstOrNull { line -> line.startsWith("TitleName", ignoreCase = true) && line.contains('=') }
-      ?.substringAfter('=')
-      ?.trim()
-      ?.takeIf { it.isNotEmpty() }
+  val raw =
+      text
+          .lineSequence()
+          .map { it.trim() }
+          .firstOrNull { line -> line.startsWith("TitleName", ignoreCase = true) && line.contains('=') }
+          ?.substringAfter('=')
+          ?.trim()
+          ?.takeIf { it.isNotEmpty() }
+  // A null stays null (no TitleName line); only real names are cleaned of stray control bytes.
+  return raw?.let { GameTitleNormalizer.sanitize(it) }?.takeIf { it.isNotEmpty() }
 }
 /** Title ids embedded in installed-content paths, e.g. `...\Content\0000000000000000\58410A25\...`. */
 internal fun titleIdFromExecutablePath(path: String?): String? {
@@ -504,13 +508,15 @@ internal fun titleFromExecutablePath(path: String?): String? {
   val folder =
       segments.getOrNull(if (fileIndex > 0) fileIndex - 1 else segments.lastIndex) ?: return null
   val isNumeric = folder.matches(Regex("[0-9A-Fa-f]{8}")) || folder.all(Char::isDigit)
+  /** A null stays null: only real folder names are sanitized and returned. */
   return folder.takeIf {
-    it.isNotBlank() &&
-        !isNumeric &&
-        it.lowercase() !in SYSTEM_FOLDERS &&
-        !it.startsWith("Package_", ignoreCase = true) &&
-        !it.contains('.')
-  }
+        it.isNotBlank() &&
+            !isNumeric &&
+            it.lowercase() !in SYSTEM_FOLDERS &&
+            !it.startsWith("Package_", ignoreCase = true) &&
+            !it.contains('.')
+      }
+      ?.let { GameTitleNormalizer.sanitize(it) }
 }
 
 private val SYSTEM_FOLDERS =
