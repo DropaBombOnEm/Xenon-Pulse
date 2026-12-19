@@ -8,6 +8,11 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Two sideload-flavoured builds from one source: `-PmediaPack=complete` bakes every offline
+// screenshot/thumbnail into the APK (install-time asset pack); the default `cached` build ships
+// none and lets Coil's disk cache remember images as you view them.
+val mediaPackMode: String = (project.findProperty("mediaPack") as String?) ?: "cached"
+
 android {
   namespace = "com.example"
   ndkVersion = "28.2.13676358"
@@ -84,8 +89,10 @@ android {
     includeInApk = false
     includeInBundle = true
   }
-  // Offline screenshots + video thumbnails ship in a Play Asset Delivery pack.
-  assetPacks += listOf(":media_asset_pack")
+  // Offline screenshots + video thumbnails: only the `complete` build includes the asset pack.
+  if (mediaPackMode == "complete") {
+    assetPacks += listOf(":media_asset_pack")
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
