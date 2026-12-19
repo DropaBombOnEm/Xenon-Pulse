@@ -15,7 +15,22 @@ import java.util.Locale
  */
 object CoverStore {
 
-  private var names: Set<String>? = null
+  @Volatile private var names: Set<String>? = null
+
+  /** Every successful decode increments this; hits are logged 1-in-16 so a full scroll doesn't spam logcat. */
+  private var decodeCount = 0L
+
+  /**
+   * Lists the bundled cover filenames once so the first Library open doesn't block the main thread
+   * on `assets.list` over ~6998 entries. Called from a background scope at app start; decode calls
+   * after this (or on the first real decode) read the cached set.
+   */
+  fun warmUp(context: Context) {
+    if (names != null) return
+    runCatching { context.assets.list(DIR)?.toHashSet() }.getOrNull()?.let { listed ->
+      if (names == null) names = listed
+    }
+  }
 
   /** An `android_asset` URI for the bundled cover, or null when this title has none. */
   fun localCoverUri(context: Context, titleId: String?): String? {
@@ -48,6 +63,9 @@ object CoverStore {
                 .getOrNull()
                 .orEmpty()
                 .also { names = it }
+    if (known.isEmpty()) {
+      android.util.Log.w("Cover", "no bundled covers in assets/$DIR (list returned empty)")
+    }
     if (!known.contains("$id.jpg")) return null
     val startedAt = System.nanoTime()
     val bitmap = runCatching {
@@ -61,9 +79,11 @@ object CoverStore {
           ?: BitmapFactory.decodeStream(java.io.BufferedInputStream(bytes.inputStream()))
     }.getOrNull()
     val tookMs = (System.nanoTime() - startedAt) / 1_000_000L
-    android.util.Log.d(
-        "Cover",
-        "decode $id ok=${bitmap != null} ${tookMs}ms (${android.os.Process.myTid()})")
+    if (bitmap == null || ((++decodeCount % 16) == 0L)) {
+      android.util.Log.d(
+          "Cover",
+          "decode $id ok=${bitmap != null} ${tookMs}ms")
+    }
     return bitmap?.asImageBitmap()
   }
 

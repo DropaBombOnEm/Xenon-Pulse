@@ -485,6 +485,7 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
             platform = platform,
             sourceTag = game.sourceTag,
             iconSize = 24.dp,
+            titleId = game.titleId,
         )
       }
 

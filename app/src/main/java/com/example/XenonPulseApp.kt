@@ -6,6 +6,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.data.ConsoleConnectionRepository
+import com.example.data.CoverStore
 import com.example.data.GameCatalogRepository
 import com.example.data.discord.DiscordPresence
 import com.example.data.local.AppDatabase
@@ -32,6 +33,9 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
     val imageLoader = coil.Coil.imageLoader(this)
     container = AppContainer(this, imageLoader)
     appScope.launch { container.gameCatalogRepository.ensureSystemTitlesSeeded() }
+    // Warm the bundled-cover filename index off the main thread so the first Library open doesn't
+    // stall on assets.list over ~6998 entries.
+    appScope.launch { CoverStore.warmUp(applicationContext) }
     // Pre-populate the whole bundled library (every Xbox/360/XBLA title id) so the catalogue shows
     // full information offline; guarded by a preference so it only runs once.
     appScope.launch { container.gameCatalogRepository.ensureBundledCatalogSeeded() }
