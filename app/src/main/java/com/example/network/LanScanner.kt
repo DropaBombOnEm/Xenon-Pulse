@@ -5,10 +5,10 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -47,68 +47,74 @@ class LanScanner(
     return candidates.minByOrNull { it.first }?.second
   }
 
-  fun scanSubnet(xbdmPort: Int = 730, auroraPort: Int = 9999): Flow<ScanProgress> =
-      flow {
-        val prefix = detectLocalSubnetPrefix()
-        if (prefix == null) {
-          emit(
-              ScanProgress(
-                  subnetPrefix = null,
-                  scannedHosts = 0,
-                  totalHosts = 0,
-                  discovered = emptyList(),
-                  isFinished = true,
-              )
-          )
-          return@flow
-        }
+  /**
+   * Sweeps the local /24. Hosts are probed under one shared permit pool (no per-batch barrier, so a
+   * slow host never stalls the others) and progress is emitted as hosts finish.
+   * [hintOctets] are probed first so a console that only moved a few addresses is found fast.
+   */
+  fun scanSubnet(
+      xbdmPort: Int = 730,
+      auroraPort: Int = 9999,
+      hintOctets: List<Int> = emptyList(),
+      /** Multiplies the probe timeouts; a slow second pass catches a console that is busy loading. */
+      timeoutScale: Int = 1,
+  ): Flow<ScanProgress> =
+      channelFlow {
+            val prefix = detectLocalSubnetPrefix()
+            if (prefix == null) {
+              send(ScanProgress(null, 0, 0, emptyList(), isFinished = true))
+              return@channelFlow
+            }
 
-        val total = 254
-        val discovered = mutableListOf<DiscoveredConsole>()
-        emit(ScanProgress(prefix, 0, total, emptyList(), isFinished = false))
+            val order =
+                (hintOctets.filter { it in 1..254 } + (1..254)).distinct()
+            val total = order.size
+            val discovered = mutableListOf<DiscoveredConsole>()
+            val lock = Any()
+            var completed = 0
+            send(ScanProgress(prefix, 0, total, emptyList(), isFinished = false))
 
-        val semaphore = Semaphore(32)
-        val batchSize = 32
-        var completed = 0
-
-        for (start in 1..254 step batchSize) {
-          val end = minOf(start + batchSize - 1, 254)
-          val batchResults = coroutineScope {
-            (start..end).map { octet ->
-              async {
-                semaphore.withPermit {
-                  val ip = "$prefix.$octet"
-                  val hasXbdm = xbdmClient.probePort(ip, xbdmPort, timeoutMs = 320)
-                  val hasAurora = auroraClient.probePort(ip, auroraPort, timeoutMs = 700)
-                  if (hasXbdm || hasAurora) {
-                    DiscoveredConsole(
-                        ipAddress = ip,
-                        hasXbdm = hasXbdm,
-                        hasAuroraHttp = hasAurora,
-                        xbdmPort = xbdmPort,
-                        auroraPort = auroraPort,
-                        macAddresses = listOfNotNull(ArpResolver.resolve(ip)),
-                    )
-                  } else {
-                    null
-                  }
+            val semaphore = Semaphore(48)
+            coroutineScope {
+              order.forEach { octet ->
+                launch {
+                  val found = semaphore.withPermit { probeHost("$prefix.$octet", xbdmPort, auroraPort, timeoutScale) }
+                  val snapshot =
+                      synchronized(lock) {
+                        found?.let { discovered += it }
+                        completed++
+                        // Emit every 8 hosts to keep recompositions cheap.
+                        if (found != null || completed % 8 == 0) {
+                          ScanProgress(prefix, completed, total, discovered.toList(), isFinished = false)
+                        } else {
+                          null
+                        }
+                      }
+                  if (snapshot != null) send(snapshot)
                 }
               }
-            }.awaitAll()
+            }
+            // Sent last, after every worker is done, so a late interim snapshot can never follow it.
+            send(ScanProgress(prefix, total, total, synchronized(lock) { discovered.toList() }, true))
           }
-
-          discovered += batchResults.filterNotNull()
-          completed += (end - start + 1)
-          emit(
-              ScanProgress(
-                  subnetPrefix = prefix,
-                  scannedHosts = completed,
-                  totalHosts = total,
-                  discovered = discovered.toList(),
-                  isFinished = completed >= total,
-              )
-          )
-        }
-      }
           .flowOn(Dispatchers.IO)
+
+  private suspend fun probeHost(ip: String, xbdmPort: Int, auroraPort: Int, scale: Int): DiscoveredConsole? =
+      coroutineScope {
+        val xbdm = async { xbdmClient.probePort(ip, xbdmPort, timeoutMs = 350 * scale) }
+        val aurora = async { auroraClient.probePort(ip, auroraPort, timeoutMs = 600 * scale) }
+        val hasXbdm = xbdm.await()
+        val hasAurora = aurora.await()
+        if (!hasXbdm && !hasAurora) return@coroutineScope null
+        val identity = if (hasXbdm) xbdmClient.readDebugName(ip, xbdmPort).orEmpty() else ""
+        DiscoveredConsole(
+            ipAddress = ip,
+            hasXbdm = hasXbdm,
+            hasAuroraHttp = hasAurora,
+            xbdmPort = xbdmPort,
+            auroraPort = auroraPort,
+            macAddresses = listOfNotNull(ArpResolver.resolve(ip)),
+            identityKey = identity,
+        )
+      }
 }

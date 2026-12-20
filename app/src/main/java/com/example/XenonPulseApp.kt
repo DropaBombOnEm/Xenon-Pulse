@@ -74,6 +74,9 @@ class XenonPulseApp : Application(), ImageLoaderFactory {
 class AppContainer(application: Application, val imageLoader: ImageLoader) {
   private val database = AppDatabase.getInstance(application)
   val preferencesStore = PreferencesStore(application)
+  val controllerHub =
+      com.example.input.ControllerHub(
+          application, CoroutineScope(SupervisorJob() + Dispatchers.IO))
   private val xbdmClient = XbdmClient()
   private val auroraClient = AuroraNovaClient()
   private val lanScanner = LanScanner(xbdmClient, auroraClient)

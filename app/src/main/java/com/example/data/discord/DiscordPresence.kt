@@ -4,6 +4,7 @@ import android.app.Activity
 import android.util.Log
 import com.example.data.ArtworkResolver
 import com.example.data.local.DiscordCardText
+import com.example.data.local.DiscordImageMode
 import com.example.data.local.DiscordSettings
 import com.example.model.GamePlatform
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ object DiscordPresence {
     @Volatile private var runningAppId = 0L
     @Volatile private var runningTarget = ""
     @Volatile private var sessionStartMs = 0L
+    @Volatile private var timerTitleId: String? = null
     @Volatile private var pendingKey: String? = null
     @Volatile private var pendingSinceMs = 0L
     @Volatile private var sentKey: String? = null
@@ -119,10 +121,14 @@ object DiscordPresence {
         // Resolve artwork before taking the lock: verification is network IO and must never block
         // the idle/teardown paths. A URL that fails the probe is dropped instead of published,
         // because Discord renders its "?" glyph for anything it cannot fetch.
-        val candidates =
-            DiscordCardText.imageCandidates(boxartUrl, titleId, title, platform, current)
-        val image = withContext(Dispatchers.IO) { ArtworkResolver.resolve(candidates) }.orEmpty()
-        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image, igdbUrl, gamertag, gamerscore, viaXeFu)
+        val plan = DiscordCardText.imagePlan(boxartUrl, titleId, title, platform, current)
+        val (image, smallImage) =
+            withContext(Dispatchers.IO) {
+                val large = ArtworkResolver.resolve(plan.large).orEmpty()
+                // Never show the same picture in both slots.
+                large to ArtworkResolver.resolve(plan.small.filter { it != large }).orEmpty()
+            }
+        publishLocked(titleId, title, platform, consoleIp, protocolLabel, image, smallImage, igdbUrl, gamertag, gamerscore, viaXeFu)
     }
 
     @Synchronized
@@ -133,6 +139,7 @@ object DiscordPresence {
         consoleIp: String,
         protocolLabel: String,
         image: String,
+        smallImage: String,
         igdbUrl: String?,
         gamertag: String?,
         gamerscore: Int?,
@@ -141,7 +148,7 @@ object DiscordPresence {
         val current = settings
         if (!current.isConfigured || !started) return
 
-        val key = "$titleId|$title|$image|$consoleIp|$protocolLabel|$current"
+        val key = "$titleId|$title|$image|$smallImage|$consoleIp|$protocolLabel|$current"
         // A dropped client connection (app backgrounded, Discord restarted) clears the card while our
         // dedupe still thinks it was sent, so identical state is re-sent on a slow heartbeat.
         val stale = sentKey != null && System.currentTimeMillis() - sentAtMs > HEARTBEAT_MS
@@ -158,6 +165,9 @@ object DiscordPresence {
             }
             if (now - pendingSinceMs < STABLE_MS) return
         }
+
+        if (current.resetTimerOnChange && titleId != timerTitleId) sessionStartMs = now
+        timerTitleId = titleId
 
         val platformLabel =
             if (viaXeFu && platform == GamePlatform.OG_XBOX) "OG Xbox (via backwards compatibility)"
@@ -184,8 +194,8 @@ object DiscordPresence {
             /* endMs = */ 0L,
             image,
             caption,
-            /* smallImage = */ "",
-            /* smallText = */ "",
+            smallImage,
+            /* smallText = */ if (smallImage.isEmpty()) "" else if (current.imageMode == DiscordImageMode.BOX_ART_LARGE_ICON_SMALL) "Icon" else "Box Art",
             buttons.map { it.first }.toTypedArray(),
             buttons.map { it.second }.toTypedArray(),
             /* urgent = */ false,

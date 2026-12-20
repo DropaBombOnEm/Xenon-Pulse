@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.discord.DiscordStatus
 import com.example.data.local.DiscordSettings
 import com.example.ui.components.DiscordSettingsCard
+import com.example.ui.components.ThemePickerCard
+import com.example.ui.theme.ThemeStyle
 
 /** Everything configurable that is not a console or a game: Discord presence and metadata. */
 @Composable
@@ -22,6 +24,12 @@ fun SettingsScreen(
     discordSettings: DiscordSettings,
     discordStatus: DiscordStatus,
     onUpdateDiscord: (DiscordSettings) -> Unit,
+    themeStyle: ThemeStyle,
+    onSelectTheme: (ThemeStyle) -> Unit,
+    x360Dark: Boolean,
+    onX360Dark: (Boolean) -> Unit,
+    topDock: Boolean,
+    onTopDock: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   Column(
@@ -34,6 +42,14 @@ fun SettingsScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     Text("Settings", style = MaterialTheme.typography.titleLarge)
+    ThemePickerCard(
+        selected = themeStyle,
+        onSelect = onSelectTheme,
+        x360Dark = x360Dark,
+        onX360Dark = onX360Dark,
+        topDock = topDock,
+        onTopDock = onTopDock,
+    )
     DiscordSettingsCard(
         settings = discordSettings,
         status = discordStatus,

@@ -15,9 +15,12 @@ data class DiscordSettings(
     val detailsTemplate: String = "{game}",
     val stateTemplate: String = "{platform}",
     val showTimer: Boolean = true,
-    val showBoxart: Boolean = true,
+    /** Restart the elapsed timer whenever the game or app changes. */
+    val resetTimerOnChange: Boolean = false,
+    /** One choice for both image slots, so conflicting combinations cannot exist. */
+    val imageMode: DiscordImageMode = DiscordImageMode.BOX_ART_LARGE_ICON_SMALL,
+    /** Used only in [DiscordImageMode.CUSTOM]. */
     val customImageUrl: String = "",
-    val useOneToOneIcons: Boolean = false,
     val button1Enabled: Boolean = false,
     val button2Enabled: Boolean = false,
 ) {
@@ -32,6 +35,33 @@ data class DiscordSettings(
   val isConfigured: Boolean
     get() = enabled && hasValidApplicationId
 }
+
+/** What goes in Discord's large and small image slots. */
+enum class DiscordImageMode(val label: String, val hint: String) {
+  BOX_ART_LARGE_ICON_SMALL("Box Art + Icon", "Large: Box Art. Small: Icon."),
+  ICON_LARGE_BOX_ART_SMALL("Icon + Box Art", "Large: Icon. Small: Box Art."),
+  BOX_ART_ONLY("Box Art only", "Large: Box Art. No small image."),
+  ICON_ONLY("Icon only", "Large: Icon. No small image."),
+  CUSTOM("Custom image", "Large: your own image (https link). No small image."),
+  NONE("No images", "Text only.");
+
+  companion object {
+    fun fromName(name: String?): DiscordImageMode? = entries.firstOrNull { it.name == name }
+
+    /** Maps the retired boxart / 1:1-icon / custom-URL settings onto the single mode. */
+    fun migrate(showBoxart: Boolean, oneToOneIcons: Boolean, customUrl: String): DiscordImageMode =
+        when {
+          customUrl.trim().startsWith("https://") -> CUSTOM
+          showBoxart && oneToOneIcons -> BOX_ART_LARGE_ICON_SMALL
+          oneToOneIcons -> ICON_ONLY
+          showBoxart -> BOX_ART_ONLY
+          else -> NONE
+        }
+  }
+}
+
+/** Candidate URLs for the large and small image slots; the caller verifies each over HTTP. */
+data class DiscordImagePlan(val large: List<String>, val small: List<String>)
 
 /** Built-in Discord client used while the "Use Default" switch is on. Kept out of the UI - the number itself is never displayed. */
 internal const val DEFAULT_DISCORD_APPLICATION_ID = "1581548724063043717"
@@ -98,44 +128,42 @@ object DiscordCardText {
       }
 
   /**
-   * Every artwork URL the card may use, best first. Discord fetches these itself over TLS, so only
-   * https is ever offered; a plain-http boxart URL renders as a broken-image icon.
-   *
-   * The list is a *candidate* list on purpose: Discord draws its "unknown asset" glyph for anything
-   * that does not load, so the caller verifies each entry over HTTP before publishing. x360db is
-   * keyed by title id but only covers 360-era titles, while libretro-thumbnails mirrors real OG
-   * Xbox boxart by name (the region suffix is unknown until probed).
+   * The artwork the card may use, best first. Discord fetches these itself over TLS, so only https
+   * is ever offered. Candidate lists, not single URLs: Discord draws an "unknown asset" glyph for
+   * anything that does not load, so the caller verifies each entry before publishing. The generic
+   * sphere backs up the large image only, and the small slot never repeats the large image.
    */
-  fun imageCandidates(
+  fun imagePlan(
       boxartUrl: String?,
       titleId: String?,
       title: String?,
       platform: GamePlatform?,
       settings: DiscordSettings,
-  ): List<String> {
-    val custom = settings.customImageUrl.trim()
-    if (custom.startsWith("https://")) return listOf(custom.take(300))
-    if (!settings.showBoxart && !settings.useOneToOneIcons) return emptyList()
-    val candidates = mutableListOf<String>()
-    // MobCat's square game icons win when the toggle is on: they are keyed by title id (best
-    // fidelity), then the usual boxart list backs up any title id MobCat has not indexed yet.
-    if (settings.useOneToOneIcons) {
-      oneToOneIconUrl(titleId, platform)?.let { candidates += it }
+  ): DiscordImagePlan {
+    val box by lazy {
+      com.example.data.ArtworkSources.candidates(
+          boxartUrl = boxartUrl,
+          titleId = titleId,
+          title = title,
+          platform = platform,
+          includeX360Db = true,
+      )
     }
-    if (settings.showBoxart) {
-      candidates +=
-          com.example.data.ArtworkSources.candidates(
-              boxartUrl = boxartUrl,
-              titleId = titleId,
-              title = title,
-              platform = platform,
-              includeX360Db = true,
-          )
+    val icon = listOfNotNull(oneToOneIconUrl(titleId, platform))
+    val sphere = listOf(FALLBACK_ARTWORK_URL)
+    return when (settings.imageMode) {
+      DiscordImageMode.BOX_ART_LARGE_ICON_SMALL -> DiscordImagePlan((box + sphere).distinct(), (icon + sphere).distinct())
+      DiscordImageMode.ICON_LARGE_BOX_ART_SMALL -> DiscordImagePlan((icon + box + sphere).distinct(), box)
+      DiscordImageMode.BOX_ART_ONLY -> DiscordImagePlan((box + sphere).distinct(), emptyList())
+      DiscordImageMode.ICON_ONLY -> DiscordImagePlan((icon + sphere).distinct(), emptyList())
+      DiscordImageMode.CUSTOM -> {
+        val custom = settings.customImageUrl.trim()
+        DiscordImagePlan(
+            if (custom.startsWith("https://")) listOf(custom.take(300)) else sphere,
+            emptyList(),
+        )
+      }
+      DiscordImageMode.NONE -> DiscordImagePlan(emptyList(), emptyList())
     }
-    // Dashboards, homebrew and unknown titles have no cover of their own, and a dead upstream URL
-    // would otherwise leave Discord with an empty large image. Append a generic Xbox sphere as the
-    // last resort so a card always has verified artwork.
-    candidates += FALLBACK_ARTWORK_URL
-    return candidates.distinct()
   }
 }

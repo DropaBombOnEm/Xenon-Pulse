@@ -111,12 +111,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
+import com.example.ui.theme.xenonShape
 import com.example.R
 import com.example.data.BundledGameInfo
 import com.example.data.CoverStore
 import com.example.data.MediaStore
 import com.example.data.VideoLinks
 import com.example.data.local.ConsoleProfileEntity
+import com.example.network.ArpResolver
 import com.example.model.ConnectionStatus
 import com.example.model.DiscoveredConsole
 import com.example.model.GamePlatform
@@ -162,7 +164,7 @@ fun PlatformBadge(
   Surface(
       color = containerColor,
       contentColor = contentColor,
-      shape = RoundedCornerShape(8.dp),
+      shape = xenonShape(8.dp),
       border = BorderStroke(1.dp, contentColor.copy(alpha = 0.35f)),
       modifier = modifier,
   ) {
@@ -190,7 +192,7 @@ fun CapabilityChip(
   Surface(
       color = bgColor,
       contentColor = fgColor,
-      shape = RoundedCornerShape(10.dp),
+      shape = xenonShape(10.dp),
       border =
           BorderStroke(
               1.dp,
@@ -271,47 +273,66 @@ fun SetupGuideBottomSheet(onDismiss: () -> Unit) {
       }
 
       Text(
-          text =
-              "Xenon Pulse communicates directly with your modded Xbox 360 over your local network. Ensure these requirements are configured:",
+          text = "Xenon Pulse talks to your modded Xbox 360 over your home network. Here is what you need.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
       SetupStepCard(
           icon = Icons.Outlined.Memory,
-          title = "1. Modded Xbox 360 Hardware",
+          title = "1. A modded Xbox 360",
           body =
-              "Requires an RGH, JTAG, or BadUpdate/softmodded Xbox 360 capable of loading homebrew dashboards or DashLaunch plugins. Stock unmodded consoles do not expose LAN game APIs.",
-      )
-      SetupStepCard(
-          icon = Icons.Outlined.Router,
-          title = "2. Same Wi-Fi / LAN Subnet",
-          body =
-              "Connect both your Xbox 360 and Android device to the same router or local switch (e.g., 192.168.1.x). Disable router AP/Client Isolation and pause any Android VPN that blocks local LAN routing.",
+              "An RGH or JTAG console running a homebrew dashboard such as Aurora. A stock console can't be monitored.",
       )
       SetupStepCard(
           icon = Icons.Outlined.SettingsEthernet,
-          title = "3. XBDM Plugin (TCP Port 730)",
+          title = "2. Set up XBDM or Aurora (just one)",
           body =
-              "Enable xbdm.xex in DashLaunch (launch.ini -> plugin1 = Hdd:\\Plugins\\xbdm.xex). Default port is 730. Close Xbox 360 Neighborhood on PC if it holds an exclusive debug connection.",
+              "You only need one of these on the console, not both.\n\n" +
+                  "XBDM (port 730): turn on xbdm.xex in DashLaunch (launch.ini, plugin1 = Hdd:\\Plugins\\xbdm.xex). " +
+                  "Shows the running title. It can't show temperatures, memory or your gamertag. Close Xbox 360 Neighborhood on your PC first, it can hold the connection.\n\n" +
+                  "Aurora Nova (port 9999): in Aurora, open the Nova web server settings and turn it on. Default login is xboxhttp / xboxhttp. " +
+                  "Shows the running title, temperatures, memory, and your gamertag and gamerscore.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Router,
+          title = "3. Same network",
+          body =
+              "Put your phone and the console on the same router. Turn off AP/client isolation and pause any VPN that blocks local traffic.",
       )
       SetupStepCard(
           icon = Icons.Outlined.Lan,
-          title = "4. Aurora Dashboard Nova API (Port 9999)",
+          title = "4. Add your console",
           body =
-              "In Aurora, open Start -> Modules -> Nova and enable the HTTP Web Server on port 9999. Default credentials are xboxhttp / xboxhttp (customizable per console profile).",
+              "Tap Scan LAN to find it, or enter its IP address. If its IP changes later, Xenon Pulse looks for it again by its console name" +
+                  (if (ArpResolver.isSupported) " or MAC address." else ". Your phone doesn't let apps read MAC addresses, so the name is used."),
       )
       SetupStepCard(
           icon = Icons.Outlined.Info,
-          title = "5. OG Xbox Backwards Compatibility",
+          title = "5. Original Xbox games",
           body =
-              "Original Xbox titles require the HDDX Compatibility partition and XeFu emulator files. Xenon Pulse detects XeFu (.xbe / xefu*.xex) and OG Title IDs automatically.",
+              "Original Xbox games running through XeFu are recognised from the console's files. Detection depends on what the console reports, so some titles may show up as a generic Original Xbox game.",
       )
       SetupStepCard(
           icon = Icons.Outlined.Storage,
-          title = "6. Offline LAN Library",
+          title = "6. What works offline",
           body =
-              "The full game database ships with the app - nothing to download. Open the Library tab to browse every Xbox, Xbox 360, XBLA and Indie title, and tap Index Console to add the titles found on your console automatically.",
+              "Box Art and game information are built into the app, so the Library works without internet. " +
+                  "Screenshots and YouTube videos need an internet connection. " +
+                  "Discord and anything not in the built-in list also need internet.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Info,
+          title = "7. Discord (optional)",
+          body =
+              "Xenon Pulse comes with its own Discord Application ID, so Rich Presence works right away. Turn it on in Settings (the Discord app must be installed). " +
+                  "To use your own: go to discord.com/developers, create a New Application, copy its Application ID, then in Settings turn off Use Default and paste it in.",
+      )
+      SetupStepCard(
+          icon = Icons.Outlined.Memory,
+          title = "8. Phone as controller (optional)",
+          body =
+              "Needs the Xenon Pulse plugin (xpad.xex) loaded on the console through DashLaunch. See docs/remote-control.md in the project for the steps. Without the plugin, the controller screen can't send anything.",
       )
 
       Button(
@@ -407,7 +428,7 @@ fun LanScanDialog(
             )
             LinearProgressIndicator(
                 progress = { fraction },
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier.fillMaxWidth().clip(xenonShape(4.dp)),
             )
 
             if (scanProgress.discovered.isEmpty() && scanProgress.isFinished) {
@@ -424,7 +445,7 @@ fun LanScanDialog(
               ) {
                 scanProgress.discovered.forEach { console ->
                   Surface(
-                      shape = RoundedCornerShape(12.dp),
+                      shape = xenonShape(12.dp),
                       color = MaterialTheme.colorScheme.surfaceContainer,
                       border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.4f)),
                       modifier =
@@ -483,6 +504,13 @@ fun LanScanDialog(
   )
 }
 
+/** `aa-bb-cc-dd-ee-ff`, `AABBCCDDEEFF` or colon form -> `AA:BB:CC:DD:EE:FF`; null when malformed. */
+internal fun normalizeMac(raw: String): String? {
+  val hex = raw.trim().filter { it != ':' && it != '-' && it != '.' && !it.isWhitespace() }
+  if (hex.length != 12 || !hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+  return hex.uppercase().chunked(2).joinToString(":")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConsoleEditorDialog(
@@ -495,10 +523,14 @@ fun ConsoleEditorDialog(
         auroraUser: String,
         auroraPass: String,
         mode: ProtocolMode,
+        macs: List<String>,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
   var name by remember { mutableStateOf(initial?.name ?: "Living Room RGH") }
+  var wiredMac by remember { mutableStateOf("") }
+  var wifiMac by remember { mutableStateOf("") }
+  var macError by remember { mutableStateOf<String?>(null) }
   var ip by remember { mutableStateOf(initial?.ipAddress ?: "") }
   var xbdmPortText by remember { mutableStateOf((initial?.xbdmPort ?: 730).toString()) }
   var auroraPortText by remember { mutableStateOf((initial?.auroraPort ?: 9999).toString()) }
@@ -580,6 +612,41 @@ fun ConsoleEditorDialog(
             )
           }
 
+          if (ArpResolver.isSupported) {
+            OutlinedTextField(
+                value = wiredMac,
+                onValueChange = { wiredMac = it; macError = null },
+                label = { Text("Wired MAC (optional)") },
+                placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                isError = macError != null,
+                supportingText = macError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("wired_mac_input"),
+            )
+            OutlinedTextField(
+                value = wifiMac,
+                onValueChange = { wifiMac = it; macError = null },
+                label = { Text("Wi-Fi MAC (optional)") },
+                placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("wifi_mac_input"),
+            )
+            Text(
+                text =
+                    "Used to recognise this console if its IP changes. Saved MACs: " +
+                        (initial?.macAddresses?.ifBlank { null } ?: "none yet"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+          } else {
+            Text(
+                text = "This phone can't read device MAC addresses, so the console is recognised by its name if its IP changes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
           if (mode != ProtocolMode.XBDM_TCP) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               OutlinedTextField(
@@ -609,6 +676,12 @@ fun ConsoleEditorDialog(
                 ipError = "Enter your console's LAN IP address"
                 return@Button
               }
+              val typed = listOf(wiredMac, wifiMac).filter { it.isNotBlank() }
+              val normalized = typed.mapNotNull { normalizeMac(it) }
+              if (normalized.size != typed.size) {
+                macError = "Use the format AA:BB:CC:DD:EE:FF"
+                return@Button
+              }
               onSave(
                   name,
                   cleanIp,
@@ -617,6 +690,7 @@ fun ConsoleEditorDialog(
                   auroraUser,
                   auroraPass,
                   mode,
+                  normalized,
               )
             },
             modifier = Modifier.testTag("save_console_button"),
@@ -783,7 +857,7 @@ private fun MetadataRow(row: MetaRow, striped: Boolean) {
   Row(
       modifier =
           Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
+              .clip(xenonShape(8.dp))
               .background(
                   if (striped) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
                   else Color.Transparent
@@ -876,7 +950,7 @@ fun TextBlock(title: String, body: String) {
   Column(
       modifier =
           Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
+              .clip(xenonShape(8.dp))
               .background(MaterialTheme.colorScheme.surfaceContainerLow)
               .padding(horizontal = 8.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1046,7 +1120,7 @@ fun ScreenshotStrip(urls: List<String>, onOpen: (Int) -> Unit, modifier: Modifie
           contentScale = ContentScale.Crop,
           modifier =
               Modifier.size(width = 176.dp, height = 99.dp)
-                  .clip(RoundedCornerShape(8.dp))
+                  .clip(xenonShape(8.dp))
                   .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                   .clickable { onOpen(index) },
       )
@@ -1130,7 +1204,7 @@ fun VideoStrip(
       Box(
           modifier =
               Modifier.size(width = 176.dp, height = 99.dp)
-                  .clip(RoundedCornerShape(8.dp))
+                  .clip(xenonShape(8.dp))
                   .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                   .clickable { onPlay(id) }
       ) {

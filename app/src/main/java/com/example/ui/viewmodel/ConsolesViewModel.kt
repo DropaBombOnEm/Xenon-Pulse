@@ -72,6 +72,9 @@ class ConsolesViewModel(
       protocolMode: ProtocolMode,
       setActive: Boolean = true,
       discoveredMacs: List<String> = emptyList(),
+      discoveredIdentity: String = "",
+      /** MACs the user typed (wired / Wi-Fi); kept alongside any the OS lets us read. */
+      manualMacs: List<String> = emptyList(),
   ) {
     val cleanIp = ip.trim()
     if (cleanIp.isEmpty()) return
@@ -79,23 +82,26 @@ class ConsolesViewModel(
       val freshMacs = buildList {
         ArpResolver.resolve(cleanIp)?.let { add(it) }
         addAll(discoveredMacs)
+        addAll(manualMacs)
       }
-      val knownMacs = if (id != 0L) consoleRepository.getConsoleById(id)?.macAddresses else null
-      val macs = ArpResolver.merge(knownMacs.orEmpty(), freshMacs)
-      val savedId =
-          consoleRepository.saveConsole(
-              ConsoleProfileEntity(
-                  id = id,
-                  name = name.trim().ifBlank { "Xbox 360 ($cleanIp)" },
-                  ipAddress = cleanIp,
-                  macAddresses = macs,
-                  xbdmPort = xbdmPort,
-                  auroraPort = auroraPort,
-                  auroraUsername = auroraUser.trim().ifBlank { "xboxhttp" },
-                  auroraPassword = auroraPassword.ifBlank { "xboxhttp" },
-                  protocolMode = protocolMode.name,
-              )
+      // Edit in place: a fresh entity used to wipe lastConnectedAtMs and the console fingerprint.
+      val existing = if (id != 0L) consoleRepository.getConsoleById(id) else null
+      val macs = ArpResolver.merge(existing?.macAddresses.orEmpty(), freshMacs)
+      val profile =
+          (existing ?: ConsoleProfileEntity(name = "", ipAddress = cleanIp)).copy(
+              id = id,
+              name = name.trim().ifBlank { "Xbox 360 ($cleanIp)" },
+              ipAddress = cleanIp,
+              macAddresses = macs,
+              xbdmPort = xbdmPort,
+              auroraPort = auroraPort,
+              auroraUsername = auroraUser.trim().ifBlank { "xboxhttp" },
+              auroraPassword = auroraPassword.ifBlank { "xboxhttp" },
+              protocolMode = protocolMode.name,
+              identityKey =
+                  discoveredIdentity.ifBlank { existing?.identityKey.orEmpty() },
           )
+      val savedId = consoleRepository.saveConsole(profile)
       if (setActive) {
         preferencesStore.setActiveConsoleId(savedId)
       }
@@ -112,12 +118,29 @@ class ConsolesViewModel(
     }
   }
 
+  fun setX360Dark(dark: Boolean) {
+    viewModelScope.launch { preferencesStore.setX360Dark(dark) }
+  }
+
+  fun setTopDock(top: Boolean) {
+    viewModelScope.launch { preferencesStore.setTopDock(top) }
+  }
+
+  fun setThemeStyle(name: String) {
+    viewModelScope.launch { preferencesStore.setThemeStyle(name) }
+  }
+
   fun selectActiveConsole(id: Long) {
     viewModelScope.launch { preferencesStore.setActiveConsoleId(id) }
   }
 
   fun setPollingIntervalSeconds(seconds: Int) {
     viewModelScope.launch { preferencesStore.setPollingIntervalSeconds(seconds) }
+  }
+
+  /** Finds a saved console that moved to a new IP (matched by MAC or console name). */
+  fun relocateConsole(profile: ConsoleProfileEntity, onResult: (String?) -> Unit) {
+    viewModelScope.launch { onResult(consoleRepository.relocate(profile)) }
   }
 
   fun startLanScan(xbdmPort: Int = 730, auroraPort: Int = 9999) {

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ConsoleProfileEntity::class, GameMetadataEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -72,6 +72,14 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_games_title ON games (title)")
           }
         }
+    /** Console fingerprint used to follow a console across IP changes when MACs are unreadable. */
+    val MIGRATION_7_8 =
+        object : Migration(7, 8) {
+          override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE console_profiles ADD COLUMN identityKey TEXT NOT NULL DEFAULT ''")
+          }
+        }
+
     fun getInstance(context: Context): AppDatabase {
       return INSTANCE
           ?: synchronized(this) {
@@ -81,7 +89,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "xenon_pulse_db",
                     )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     .fallbackToDestructiveMigration(dropAllTables = false)
                     .build()

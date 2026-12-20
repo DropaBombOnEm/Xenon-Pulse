@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.xenonShape
 import com.example.data.local.AppPreferences
 import com.example.data.local.ConsoleProfileEntity
 import com.example.model.DiagnosticResult
@@ -73,6 +74,7 @@ fun ConsolesScreen(
         user: String,
         pass: String,
         mode: ProtocolMode,
+        macs: List<String>,
     ) -> Unit,
     onDeleteConsole: (Long) -> Unit,
     onRunDiagnostics: (ConsoleProfileEntity) -> Unit,
@@ -199,8 +201,8 @@ fun ConsolesScreen(
 
   if (showAddDialog) {
     ConsoleEditorDialog(
-        onSave = { name, ip, xPort, aPort, user, pass, mode ->
-          onSaveConsole(0, name, ip, xPort, aPort, user, pass, mode)
+        onSave = { name, ip, xPort, aPort, user, pass, mode, macs ->
+          onSaveConsole(0, name, ip, xPort, aPort, user, pass, mode, macs)
           showAddDialog = false
         },
         onDismiss = { showAddDialog = false },
@@ -210,8 +212,8 @@ fun ConsolesScreen(
   editingConsole?.let { target ->
     ConsoleEditorDialog(
         initial = target,
-        onSave = { name, ip, xPort, aPort, user, pass, mode ->
-          onSaveConsole(target.id, name, ip, xPort, aPort, user, pass, mode)
+        onSave = { name, ip, xPort, aPort, user, pass, mode, macs ->
+          onSaveConsole(target.id, name, ip, xPort, aPort, user, pass, mode, macs)
           editingConsole = null
         },
         onDismiss = { editingConsole = null },
@@ -351,7 +353,7 @@ private fun DiagnosticLine(title: String, ok: Boolean, detail: String) {
       color =
           if (ok) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
           else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-      shape = RoundedCornerShape(10.dp),
+      shape = xenonShape(10.dp),
   ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(12.dp),

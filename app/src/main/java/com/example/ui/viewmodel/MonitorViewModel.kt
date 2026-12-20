@@ -14,13 +14,14 @@ import com.example.model.ConsolePollResult
 import com.example.model.ProtocolMode
 import com.example.network.ArpResolver
 import com.example.network.ScanProgress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,10 +29,15 @@ import kotlinx.coroutines.launch
 
 /** A single poll must never stall the loop, and one miss must not look like a disconnect. */
 private const val POLL_TIMEOUT_MS = 8_000L
+/** Catalogue lookups/presence run after the status is published; they may never freeze the loop. */
+private const val ENRICH_TIMEOUT_MS = 10_000L
 private const val FAILURE_TOLERANCE = 2
 /** Restarts of the polling loop must not poll again sooner than this. */
 private const val MIN_POLL_GAP_MS = 2_000L
-private const val MAC_REACQUIRE_COOLDOWN_MS = 120_000L
+/** Retry schedule for hunting a moved console: quick at first, then settling at two minutes. */
+private val RELOCATE_BACKOFF_MS = longArrayOf(15_000, 30_000, 60_000, 120_000)
+private const val MARK_CONNECTED_EVERY_MS = 60_000L
+private const val ARP_REFRESH_EVERY_MS = 300_000L
 
 data class MonitorUiState(
     val activeConsole: ConsoleProfileEntity? = null,
@@ -44,7 +50,24 @@ data class MonitorUiState(
     val offlineCatalogCount: Int = 0,
     val lastUpdatedEpochMs: Long? = null,
     val connectionErrorDismissed: Boolean = false,
+    /** Transient message such as "Console moved to 192.168.1.40" or "Searching the network…". */
+    val notice: String? = null,
+    val isSearchingForConsole: Boolean = false,
 )
+
+/** Everything a poll depends on: any change here must restart the loop with the new values. */
+private data class PollTarget(
+    val id: Long,
+    val ip: String,
+    val xbdmPort: Int,
+    val auroraPort: Int,
+    val user: String,
+    val password: String,
+    val mode: String,
+)
+
+private fun ConsoleProfileEntity.pollTarget() =
+    PollTarget(id, ipAddress, xbdmPort, auroraPort, auroraUsername, auroraPassword, protocolMode)
 
 class MonitorViewModel(
     private val consoleRepository: ConsoleConnectionRepository,
@@ -58,38 +81,54 @@ class MonitorViewModel(
   private val livePollingEnabled = MutableStateFlow(true)
   private val lastUpdated = MutableStateFlow<Long?>(null)
   private val errorDismissed = MutableStateFlow(false)
+  private val notice = MutableStateFlow<String?>(null)
+  private val searching = MutableStateFlow(false)
 
   private val _scanProgress = MutableStateFlow<ScanProgress?>(null)
   val scanProgress: StateFlow<ScanProgress?> = _scanProgress
 
   private var pollingJob: Job? = null
   private var scanJob: Job? = null
-  private var currentPolledConsoleId: Long? = null
+  private var relocateJob: Job? = null
+  private var currentTarget: PollTarget? = null
   private var currentPollInterval: Int = 8
   private var consecutiveFailures: Int = 0
-  private var currentPolledIp: String? = null
+  private var relocateAttempt = 0
+  private var nextRelocateAtMs = 0L
+  private var lastMarkedMs = 0L
+  private var lastArpMs = 0L
+  private val identityAttempted = HashSet<Long>()
+
+  /** Always the latest saved profile, so edits (ports, credentials) reach the running loop. */
+  private val activeProfile = MutableStateFlow<ConsoleProfileEntity?>(null)
 
   private val baseFlow =
       combine(
-          consoleRepository.savedConsoles,
-          preferencesStore.preferencesFlow,
-          catalogRepository.totalCatalogCount,
-          livePollingEnabled,
-      ) { consoles, prefs, catalogCount, liveEnabled ->
-        val active =
-            consoles.firstOrNull { it.id == prefs.activeConsoleId } ?: consoles.firstOrNull()
-        currentPollInterval = prefs.pollingIntervalSeconds
-        Quad(active, consoles, catalogCount, liveEnabled to prefs.pollingIntervalSeconds)
-      }
+              consoleRepository.savedConsoles,
+              preferencesStore.preferencesFlow,
+              catalogRepository.totalCatalogCount,
+              livePollingEnabled,
+          ) { consoles, prefs, catalogCount, liveEnabled ->
+            val active =
+                consoles.firstOrNull { it.id == prefs.activeConsoleId } ?: consoles.firstOrNull()
+            Quad(active, consoles, catalogCount, liveEnabled to prefs.pollingIntervalSeconds)
+          }
+          .distinctUntilChanged()
 
   private val sessionFlow =
-      combine(connectionStatus, pollResult, resolvedGame, lastUpdated, errorDismissed) {
-          status,
-          poll,
-          game,
-          updated,
-          dismissed ->
-        SessionBundle(status, poll, game, updated, dismissed)
+      combine(
+          combine(connectionStatus, pollResult, resolvedGame, lastUpdated, errorDismissed) {
+              status,
+              poll,
+              game,
+              updated,
+              dismissed ->
+            SessionBundle(status, poll, game, updated, dismissed)
+          },
+          notice,
+          searching,
+      ) { bundle, note, isSearching ->
+        bundle.copy(notice = note, searching = isSearching)
       }
 
   val uiState: StateFlow<MonitorUiState> =
@@ -105,6 +144,8 @@ class MonitorViewModel(
                 offlineCatalogCount = base.catalogCount,
                 lastUpdatedEpochMs = session.updated,
                 connectionErrorDismissed = session.dismissed,
+                notice = session.notice,
+                isSearchingForConsole = session.searching,
             )
           }
           .stateIn(
@@ -118,16 +159,17 @@ class MonitorViewModel(
       baseFlow.collect { base ->
         val active = base.active
         val liveEnabled = base.liveMeta.first
+        currentPollInterval = base.liveMeta.second
+        activeProfile.value = active
         if (active == null) {
           pollingJob?.cancel()
-          currentPolledConsoleId = null
+          relocateJob?.cancel()
+          currentTarget = null
           connectionStatus.value = ConnectionStatus.Disconnected
           pollResult.value = null
           resolvedGame.value = null
         } else if (liveEnabled &&
-            (currentPolledConsoleId != active.id ||
-                currentPolledIp != active.ipAddress ||
-                pollingJob?.isActive != true)) {
+            (currentTarget != active.pollTarget() || pollingJob?.isActive != true)) {
           startPollingLoop(active)
         } else if (!liveEnabled) {
           pollingJob?.cancel()
@@ -140,15 +182,29 @@ class MonitorViewModel(
 
   private fun startPollingLoop(console: ConsoleProfileEntity) {
     pollingJob?.cancel()
-    currentPolledConsoleId = console.id
-    currentPolledIp = console.ipAddress
+    if (currentTarget?.id != console.id) {
+      relocateJob?.cancel()
+      relocateAttempt = 0
+      nextRelocateAtMs = 0L
+    }
+    currentTarget = console.pollTarget()
     android.util.Log.d("Polling", "loop start ${console.ipAddress} interval=${currentPollInterval}s")
     pollingJob =
         viewModelScope.launch {
           connectionStatus.value = ConnectionStatus.Connecting
           consecutiveFailures = 0
           while (isActive && livePollingEnabled.value) {
-            executeSinglePoll(console)
+            // Read the latest profile every cycle: edits and relocations must not need a restart.
+            val latest = activeProfile.value ?: break
+            try {
+              executeSinglePoll(latest)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              // One bad poll (DB, parsing, ...) must never kill the loop silently.
+              android.util.Log.w("Polling", "poll crashed: ${e.message}", e)
+              handleFailure(latest, e.message)
+            }
             delay(currentPollInterval * 1000L)
           }
           android.util.Log.d("Polling", "loop exit")
@@ -156,14 +212,17 @@ class MonitorViewModel(
   }
 
   fun refreshNow() {
-    val active = uiState.value.activeConsole ?: return
+    val active = activeProfile.value ?: return
     viewModelScope.launch {
       if (connectionStatus.value is ConnectionStatus.Disconnected ||
           connectionStatus.value is ConnectionStatus.Error ||
           connectionStatus.value is ConnectionStatus.Reconnecting) {
         connectionStatus.value = ConnectionStatus.Connecting
       }
-      executeSinglePoll(active, force = true)
+      // A user retry is also the moment to make sure the loop itself is alive.
+      if (pollingJob?.isActive != true && livePollingEnabled.value) startPollingLoop(active)
+      runCatching { executeSinglePoll(active, force = true) }
+          .onFailure { if (it is CancellationException) throw it }
     }
   }
 
@@ -187,68 +246,117 @@ class MonitorViewModel(
             )
     result.fold(
         onSuccess = { poll ->
+          val recovered = consecutiveFailures > 0
           consecutiveFailures = 0
+          relocateAttempt = 0
           errorDismissed.value = false
           connectionStatus.value = ConnectionStatus.Connected(poll.activeProtocolLabel)
           pollResult.value = poll
-          lastUpdated.value = System.currentTimeMillis()
-          consoleRepository.markConnected(console.id)
-
-          // Remember the interface this console is using right now: wired and Wi-Fi each have their
-          // own MAC, and capturing every one seen lets a later re-acquire follow an interface switch.
-          ArpResolver.resolve(console.ipAddress)?.let { mac -> consoleRepository.rememberMacAddress(console.id, mac) }
-          // Publish presence from a DB-only lookup first: network enrichment must never delay it.
-          // Pre-publish only when a cached row exists: clearing on a cache miss would make the
-          // post-enrichment publish re-announce on every poll.
-          catalogRepository.getByTitleId(poll.titleId)?.let { cached ->
-            publishPresence(poll, cached, console)
-          }
-          val game = catalogRepository.resolveGameForPoll(poll = poll)
-          resolvedGame.value = game
-          // Re-publish only if enrichment produced a different title; dedupe swallows no-ops.
-          publishPresence(poll, game, console)
-        },
-        onFailure = { error ->
-          consecutiveFailures++
-          connectionStatus.value =
-              if (consecutiveFailures < FAILURE_TOLERANCE) {
-                // xbdm.xex occasionally refuses a single poll; keep the last known game visible.
-                ConnectionStatus.Reconnecting(
-                    message = error.message ?: "Reconnecting to ${console.ipAddress}…"
-                )
-              } else {
-                ConnectionStatus.Error(
-                    message = error.message ?: "Console unreachable at ${console.ipAddress}",
-                    troubleshootingHint =
-                        "Verify both devices share the same Wi-Fi/LAN subnet, client isolation is off, and Aurora Nova (:9999) or DashLaunch xbdm.xex (:730) is active.",
-                )
-              }
-          if (consecutiveFailures >= FAILURE_TOLERANCE) {
-            reacquireByMac(console)
+          val now = System.currentTimeMillis()
+          lastUpdated.value = now
+          // Status is already published; everything below is best-effort and time-boxed so a stuck
+          // DB or enrichment call can never freeze polling behind a stale "Connected".
+          withTimeoutOrNull(ENRICH_TIMEOUT_MS) {
+            // Re-writing lastConnected on every poll re-emitted the console list each cycle.
+            if (recovered || now - lastMarkedMs >= MARK_CONNECTED_EVERY_MS) {
+              lastMarkedMs = now
+              consoleRepository.markConnected(console.id)
+            }
+            captureIdentity(console, now)
+            // Publish presence from a DB-only lookup first: network enrichment must never delay it.
+            // Pre-publish only when a cached row exists: clearing on a cache miss would make the
+            // post-enrichment publish re-announce on every poll.
+            catalogRepository.getByTitleId(poll.titleId)?.let { cached ->
+              publishPresence(poll, cached, console)
+            }
+            val game = catalogRepository.resolveGameForPoll(poll = poll)
+            resolvedGame.value = game
+            // Re-publish only if enrichment produced a different title; dedupe swallows no-ops.
+            publishPresence(poll, game, console)
           }
         },
+        onFailure = { error -> handleFailure(console, error.message) },
     )
   }
 
-  /** After repeated failures, hunts for [console] at a new IP using its stored MACs (covers a DHCP
-   * lease change or a wired-to-wireless switch). Only runs against profiles that have MACs. */
-  private var lastMacReacquireMs = 0L
-  private suspend fun reacquireByMac(console: ConsoleProfileEntity) {
-    if (console.macAddresses.isBlank()) return
-    val now = System.currentTimeMillis()
-    if (now - lastMacReacquireMs < MAC_REACQUIRE_COOLDOWN_MS) return
-    lastMacReacquireMs = now
-    android.util.Log.d("Polling", "poll failing - scanning LAN for MACs of ${console.name}")
-    val wanted = ArpResolver.merge(console.macAddresses, emptyList()).split(',')
-    val found =
-        consoleRepository.scanLan().first { it.isFinished }.discovered.firstOrNull { candidate ->
-          candidate.macAddresses.any(wanted::contains)
-        }
-    if (found != null && found.ipAddress != console.ipAddress) {
-      android.util.Log.d("Polling", "reacquired ${console.name} at ${found.ipAddress}")
-      consoleRepository.rememberMacAddress(console.id, found.macAddresses.firstOrNull().orEmpty())
-      consoleRepository.saveConsole(console.copy(ipAddress = found.ipAddress))
+  /** Records the console's MAC (when the OS lets us read it) and its IP-independent debug name. */
+  private suspend fun captureIdentity(console: ConsoleProfileEntity, now: Long) {
+    // The ARP read is a file parse; the MAC only changes on an interface switch, so refresh rarely.
+    if (console.macAddresses.isBlank() || now - lastArpMs >= ARP_REFRESH_EVERY_MS) {
+      lastArpMs = now
+      ArpResolver.resolve(console.ipAddress)?.let { mac ->
+        consoleRepository.rememberMacAddress(console.id, mac)
+      }
     }
+    if (console.identityKey.isBlank() && identityAttempted.add(console.id)) {
+      consoleRepository.ensureIdentity(console)
+    }
+  }
+
+  private fun handleFailure(console: ConsoleProfileEntity, message: String?) {
+    consecutiveFailures++
+    connectionStatus.value =
+        if (consecutiveFailures < FAILURE_TOLERANCE) {
+          // xbdm.xex occasionally refuses a single poll; keep the last known game visible.
+          ConnectionStatus.Reconnecting(
+              message = message ?: "Reconnecting to ${console.ipAddress}…"
+          )
+        } else {
+          ConnectionStatus.Error(
+              message = message ?: "Console unreachable at ${console.ipAddress}",
+              troubleshootingHint =
+                  "Verify both devices share the same Wi-Fi/LAN subnet, client isolation is off, and Aurora Nova (:9999) or DashLaunch xbdm.xex (:730) is active. If the console's IP changed, use Find console.",
+          )
+        }
+    if (consecutiveFailures >= FAILURE_TOLERANCE) scheduleRelocate(console, manual = false)
+  }
+
+  /**
+   * Hunts for [console] at a new address (DHCP renewal, wired <-> Wi-Fi) by MAC or console name.
+   * It runs beside the poll loop, not inside it, with a growing delay between automatic attempts.
+   */
+  private fun scheduleRelocate(console: ConsoleProfileEntity, manual: Boolean) {
+    if (relocateJob?.isActive == true) return
+    val now = System.currentTimeMillis()
+    if (!manual && now < nextRelocateAtMs) return
+    relocateJob =
+        viewModelScope.launch {
+          searching.value = true
+          if (manual) notice.value = "Searching the network for ${console.name}…"
+          try {
+            val newIp = consoleRepository.relocate(console)
+            if (newIp != null) {
+              android.util.Log.d("Polling", "relocated ${console.name} -> $newIp")
+              relocateAttempt = 0
+              consecutiveFailures = 0
+              notice.value = "${console.name} moved to $newIp"
+              // The saved IP changed, so baseFlow restarts the loop against the new address.
+            } else {
+              val wait = RELOCATE_BACKOFF_MS[relocateAttempt.coerceAtMost(RELOCATE_BACKOFF_MS.lastIndex)]
+              relocateAttempt++
+              nextRelocateAtMs = System.currentTimeMillis() + wait
+              notice.value =
+                  if (manual) {
+                    "Could not find ${console.name}. Make sure it is on and on this network."
+                  } else {
+                    null
+                  }
+            }
+          } finally {
+            searching.value = false
+          }
+        }
+  }
+
+  /** Manual "Find console" action: replaces deleting and re-adding a console that changed IP. */
+  fun findConsoleAgain() {
+    val active = activeProfile.value ?: return
+    nextRelocateAtMs = 0L
+    scheduleRelocate(active, manual = true)
+  }
+
+  fun clearNotice() {
+    notice.value = null
   }
 
   /** Acknowledges the current outage: hides the error card until a poll succeeds again. */
@@ -283,6 +391,7 @@ class MonitorViewModel(
       auroraUsername: String = "xboxhttp",
       auroraPassword: String = "xboxhttp",
       protocolMode: ProtocolMode = ProtocolMode.AUTO,
+      manualMacs: List<String> = emptyList(),
   ) {
     val cleanIp = ipAddress.trim()
     if (cleanIp.isEmpty()) return
@@ -293,7 +402,7 @@ class MonitorViewModel(
               ConsoleProfileEntity(
                   name = name.trim().ifBlank { "Xbox 360 ($cleanIp)" },
                   ipAddress = cleanIp,
-                  macAddresses = arpMac.orEmpty(),
+                  macAddresses = ArpResolver.merge("", listOfNotNull(arpMac) + manualMacs),
                   xbdmPort = xbdmPort,
                   auroraPort = auroraPort,
                   auroraUsername = auroraUsername.trim().ifBlank { "xboxhttp" },
@@ -329,6 +438,8 @@ class MonitorViewModel(
       val game: GameMetadataEntity?,
       val updated: Long?,
       val dismissed: Boolean = false,
+      val notice: String? = null,
+      val searching: Boolean = false,
   )
 
   private suspend fun publishPresence(

@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 private const val IDLE_TITLE_ID = "00000000"
 
 /** Bump whenever the bundled metadata asset changes so an installed app re-seeds the catalogue. */
-private const val BUNDLED_SEED_VERSION = 15
+private const val BUNDLED_SEED_VERSION = 18
 
 /** XBDM reads over LAN are transiently flaky: bounded retries absorb that so one run finds everything. */
 private const val INDEX_PASSES = 2
@@ -98,6 +98,8 @@ class GameCatalogRepository(
     val toInsert = bundled.map { (id, info) -> info.toCatalogEntity(id, installed.contains(id)) }
     toInsert.chunked(400).forEach { gameDao.upsertAll(it) }
     preferencesStore.setBundledCatalogSeedVersion(BUNDLED_SEED_VERSION)
+    // Rows saved from the console keep their old names/art otherwise; fix them in the same step.
+    repairTitles()
     Log.d("Catalog", "seeded ${toInsert.size} bundled titles (v$BUNDLED_SEED_VERSION)")
   }
 
@@ -552,9 +554,8 @@ class GameCatalogRepository(
    */
   suspend fun repairTitles(): Int =
       withContext(Dispatchers.IO) {
-        _enrichProgress.value = EnrichProgress(isRunning = true, stageLabel = "Fixing game names…")
         val all = gameDao.getAll()
-        val fixedTitles =
+        val fixed =
             all.mapNotNull { entity ->
               if (entity.sourceTag == "SYSTEM" || entity.platform == GamePlatform.DASHBOARD.name) {
                 return@mapNotNull null
@@ -566,16 +567,16 @@ class GameCatalogRepository(
                     entity.title.startsWith("Title ") -> entity.title
                     else -> GameTitleNormalizer.normalize(entity.title)
                   }
-              if (better == entity.title) null else entity.copy(title = better)
+              // Box Art and the IGDB page follow the bundled match too, so Discord and the
+              // library show the same, correct game after a metadata update.
+              val info = TitleMetadata.forTitle(context, entity.titleId)
+              val cover = info?.coverUrl ?: entity.boxartUrl
+              val page = info?.igdbUrl ?: entity.igdbUrl
+              if (better == entity.title && cover == entity.boxartUrl && page == entity.igdbUrl) null
+              else entity.copy(title = better, boxartUrl = cover, igdbUrl = page)
             }
-        if (fixedTitles.isNotEmpty()) gameDao.upsertAll(fixedTitles)
-        _enrichProgress.value =
-            EnrichProgress(
-                stageLabel = "Fixed ${fixedTitles.size} title(s)",
-                done = all.size,
-                total = all.size,
-            )
-        fixedTitles.size
+        if (fixed.isNotEmpty()) gameDao.upsertAll(fixed)
+        fixed.size
       }
 
   private fun isIndexableGameId(titleId: String): Boolean {

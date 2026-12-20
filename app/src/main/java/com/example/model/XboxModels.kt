@@ -76,6 +76,8 @@ data class DiscoveredConsole(
     val xbdmPort: Int = 730,
     val auroraPort: Int = 9999,
     val macAddresses: List<String> = emptyList(),
+    /** XBDM debug name when the console answered; stable across IP changes. */
+    val identityKey: String = "",
 )
 
 data class DiagnosticResult(

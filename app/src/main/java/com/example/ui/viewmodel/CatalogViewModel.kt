@@ -93,10 +93,6 @@ class CatalogViewModel(
     }
   }
 
-  fun fixNames() {
-    viewModelScope.launch { catalogRepository.repairTitles() }
-  }
-
   fun retryUnresolved() {
     viewModelScope.launch { catalogRepository.retryUnresolved() }
   }

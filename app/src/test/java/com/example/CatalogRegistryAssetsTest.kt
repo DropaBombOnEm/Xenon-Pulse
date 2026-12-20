@@ -29,7 +29,7 @@ class CatalogRegistryAssetsTest {
   fun `every curated IGDB pin ships and parses`() {
     val pins = TitleIgdbPins.parse(assetLines("title_igdb_pins.tsv"))
 
-    assertEquals(65, pins.size)
+    assertEquals(205, pins.size)
     assertEquals(227989L, pins["4E4D0003"]!!.igdbGameId)
     assertEquals(5856L, pins["43430005"]!!.igdbGameId)
     assertEquals(5750L, pins["58490004"]!!.igdbGameId)
@@ -60,7 +60,7 @@ class CatalogRegistryAssetsTest {
   fun `bundled title metadata ships for the whole library`() {
     val metadata = TitleMetadata.parse(assetLines("title_metadata.tsv"))
 
-    assertEquals(6998, metadata.size)
+    assertEquals(6983, metadata.size)
     // Every row keeps a name + platform even when IGDB had no match.
     val og = metadata["4E4D0003"]!!
     assertEquals("11", og.platform)
@@ -91,5 +91,41 @@ class CatalogRegistryAssetsTest {
         "https://www.igdb.com/games/james-bond-007-agent-under-fire",
         metadata["4541000D"]!!.igdbUrl,
     )
+  }
+
+  @Test
+  fun `titles never show as a different game or a neighbouring entry`() {
+    val m = TitleMetadata.parse(assetLines("title_metadata.tsv"))
+    val expected =
+        mapOf(
+            "415607D6" to "Quake 4 Bonus Disc",
+            "415607D3" to "Gun",
+            "584107F4" to "Street Fighter II Turbo: Hyper Fighting",
+            "584108D0" to "Samurai Shodown II",
+            "4D530819" to "Viva Piñata: Party Animals",
+            "415607DB" to "X-Men: The Official Game",
+            "415607E5" to "Cabela's African Safari",
+            "4156084C" to "Transformers: War for Cybertron",
+            "41560877" to "How to Train Your Dragon",
+            "41560818" to "Soldier of Fortune: Payback",
+            "415807D5" to "BlazBlue: Calamity Trigger",
+            "415707DA" to "BlazBlue: Continuum Shift",
+            "5553081B" to "Tom Clancy's Ghost Recon Advanced Warfighter 2 - Legacy Edition Bonus Disc",
+        )
+    expected.forEach { (id, name) -> assertEquals(id, name, m[id]!!.title) }
+  }
+
+  @Test
+  fun `no bundled name is abbreviated run-together text`() {
+    val m = TitleMetadata.parse(assetLines("title_metadata.tsv"))
+    val bad = listOf("WSOP TOC", "X-MenTheOfficialGame", "Cabelas Safari", "HowToTrainYourDragon", "SOF Payback", "Spider-Man FoF", "Transformers WFC")
+    val names = m.values.map { it.title }.toSet()
+    bad.forEach { assertTrue("$it should be fixed", it !in names) }
+  }
+
+  @Test
+  fun `igdb covers are https`() {
+    val m = TitleMetadata.parse(assetLines("title_metadata.tsv"))
+    m.values.filter { it.coverUrl?.contains("igdb.com") == true }.forEach { assertTrue(it.coverUrl!!.startsWith("https://")) }
   }
 }

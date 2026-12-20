@@ -28,6 +28,12 @@ interface ConsoleProfileDao {
 
   @Query("UPDATE console_profiles SET macAddresses = :macs WHERE id = :id")
   suspend fun updateMacAddresses(id: Long, macs: String)
+
+  @Query("UPDATE console_profiles SET identityKey = :key WHERE id = :id")
+  suspend fun updateIdentityKey(id: Long, key: String)
+
+  @Query("UPDATE console_profiles SET ipAddress = :ip WHERE id = :id")
+  suspend fun updateIpAddress(id: Long, ip: String)
 }
 
 @Dao

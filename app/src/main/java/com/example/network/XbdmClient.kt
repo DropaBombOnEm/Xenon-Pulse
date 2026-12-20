@@ -46,6 +46,43 @@ class XbdmClient {
         }
       }
 
+  /**
+   * Reads the console's XBDM debug name (`dbgname`). It is user-set and survives DHCP changes, so it
+   * identifies a console when the ARP table (and therefore its MAC) is unreadable.
+   */
+  suspend fun readDebugName(ip: String, port: Int = 730, timeoutMs: Int = 1500): String? =
+      withContext(Dispatchers.IO) {
+        runCatching {
+              Socket().use { socket ->
+                socket.connect(InetSocketAddress(ip, port), timeoutMs)
+                socket.soTimeout = timeoutMs
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
+                reader.readLine()
+                writer.write("dbgname\r\n")
+                writer.flush()
+                val lines = readMultiLineResponse(reader)
+                runCatching {
+                  writer.write("bye\r\n")
+                  writer.flush()
+                }
+                parseDebugName(lines)
+              }
+            }
+            .getOrNull()
+      }
+
+  internal fun parseDebugName(lines: List<String>): String? =
+      lines
+          .map { it.trim() }
+          .firstOrNull { it.startsWith("200-") }
+          ?.removePrefix("200-")
+          ?.trim()
+          ?.removePrefix("name=")
+          ?.trim('"', ' ')
+          ?.takeIf { it.isNotBlank() && !it.equals("ok", ignoreCase = true) && it != "." }
+          ?.take(64)
+
   suspend fun diagnose(ip: String, port: Int): Pair<Boolean, String> =
       withContext(Dispatchers.IO) {
         try {
@@ -206,7 +243,7 @@ class XbdmClient {
                 // of blocking on the socket read timeout for a file body that will never arrive.
                 val text = buffer.toString(Charsets.US_ASCII)
                 if (text.contains("denied") || text.contains("not found") ||
-                    Regex("""[45]\d\d[ -]""").containsMatchIn(text)
+                    XBDM_ERROR_REGEX.containsMatchIn(text)
                 ) {
                   break
                 }
@@ -257,27 +294,24 @@ class XbdmClient {
       if (cleaned.equals("ok", ignoreCase = true) || cleaned == ".") continue
 
       // Key/value tokens on line (e.g. name="Hdd:\Games\Halo 3\default.xex" titleid=4D5307E6)
-      val nameMatch = Regex("""name="([^"]+)"""", RegexOption.IGNORE_CASE).find(cleaned)
+      val nameMatch = NAME_REGEX.find(cleaned)
       if (nameMatch != null) {
         name = nameMatch.groupValues[1]
       } else if (cleaned.startsWith("name=", ignoreCase = true)) {
         name = cleaned.substringAfter("=").trim().trim('"')
       }
 
-      val titleMatch =
-          Regex("""titleid=(?:0x)?([0-9a-fA-F]{1,8})""", RegexOption.IGNORE_CASE).find(cleaned)
+      val titleMatch = TITLEID_REGEX.find(cleaned)
       if (titleMatch != null) {
         titleId = titleMatch.groupValues[1]
       }
 
-      val tsMatch =
-          Regex("""timestamp=(?:0x)?([0-9a-fA-F]+)""", RegexOption.IGNORE_CASE).find(cleaned)
+      val tsMatch = TIMESTAMP_REGEX.find(cleaned)
       if (tsMatch != null) {
         timestamp = tsMatch.groupValues[1]
       }
 
-      val csMatch =
-          Regex("""checksum=(?:0x)?([0-9a-fA-F]+)""", RegexOption.IGNORE_CASE).find(cleaned)
+      val csMatch = CHECKSUM_REGEX.find(cleaned)
       if (csMatch != null) {
         checksum = csMatch.groupValues[1]
       }
@@ -299,14 +333,22 @@ class XbdmClient {
   }
 
   companion object {
+    private val NAME_REGEX = Regex("""name="([^"]+)"""", RegexOption.IGNORE_CASE)
+    private val TITLEID_REGEX = Regex("""titleid=(?:0x)?([0-9a-fA-F]{1,8})""", RegexOption.IGNORE_CASE)
+    private val TIMESTAMP_REGEX = Regex("""timestamp=(?:0x)?([0-9a-fA-F]+)""", RegexOption.IGNORE_CASE)
+    private val CHECKSUM_REGEX = Regex("""checksum=(?:0x)?([0-9a-fA-F]+)""", RegexOption.IGNORE_CASE)
+    private val TITLEID_HEX_REGEX = Regex("[0-9A-F]{1,8}")
+
     fun normalizeTitleId(raw: String?): String? {
       if (raw.isNullOrBlank()) return null
       val hex = raw.trim().removePrefix("0x").removePrefix("0X").uppercase()
-      if (!hex.matches(Regex("[0-9A-F]{1,8}"))) return null
+      if (!hex.matches(TITLEID_HEX_REGEX)) return null
       return hex.padStart(8, '0')
     }
   }
 }
+
+private val XBDM_ERROR_REGEX = Regex("""[45]\d\d[ -]""")
 
 data class XefuDiscIdentity(
     val titleId: String?,
@@ -442,6 +484,7 @@ private fun readXbeCertificate(ip: String, port: Int): XefuDiscIdentity? =
               identity = parseXbeIdentity(buffer.toByteArray())
               if (identity != null) break
             }
+            runCatching { out.write("bye\r\n".toByteArray(Charsets.US_ASCII)); out.flush() }
             identity
           }
         }
@@ -457,7 +500,9 @@ private fun readTitleMetaName(ip: String, port: Int): String? =
             readTextReply(input) // greeting banner
             out.write("getfile name=\"GAME:\\TitleMeta.xbx\" offset=0 length=512\r\n".toByteArray(Charsets.US_ASCII))
             out.flush()
-            parseTitleMetaName(readTextReply(input))
+            val name = parseTitleMetaName(readTextReply(input))
+            runCatching { out.write("bye\r\n".toByteArray(Charsets.US_ASCII)); out.flush() }
+            name
           }
         }
         .getOrNull()
@@ -576,7 +621,7 @@ private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' ||
                 if (titleId != null) break
                 val text = buffer.toString(Charsets.US_ASCII)
                 if (text.contains("denied") || text.contains("not found") ||
-                    Regex("""[45]\d\d[ -]""").containsMatchIn(text)
+                    XBDM_ERROR_REGEX.containsMatchIn(text)
                 ) {
                   break
                 }

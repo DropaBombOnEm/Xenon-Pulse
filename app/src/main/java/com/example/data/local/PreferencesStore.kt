@@ -19,6 +19,12 @@ private val Context.dataStore: DataStore<Preferences> by
 data class AppPreferences(
     val activeConsoleId: Long? = null,
     val pollingIntervalSeconds: Int = 15,
+    /** Name of a `ThemeStyle`; stored as text so the data layer does not depend on the UI. */
+    val themeStyle: String = "DEFAULT_XENON",
+    /** Xbox 360 look: dark (default) or light. Only the Xbox 360 theme reads it. */
+    val x360Dark: Boolean = true,
+    /** Navigation in the top bar instead of the bottom; off by default for every theme. */
+    val topDock: Boolean = false,
 )
 
 class PreferencesStore(private val context: Context) {
@@ -27,6 +33,9 @@ class PreferencesStore(private val context: Context) {
     val ACTIVE_CONSOLE_ID = longPreferencesKey("active_console_id")
     val POLLING_INTERVAL_SEC = intPreferencesKey("polling_interval_sec")
     val BUNDLED_CATALOG_VERSION = intPreferencesKey("bundled_catalog_version")
+    val THEME_STYLE = stringPreferencesKey("theme_style")
+    val X360_DARK = booleanPreferencesKey("x360_dark")
+    val TOP_DOCK = booleanPreferencesKey("top_dock")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
     val DISCORD_USE_DEFAULT = booleanPreferencesKey("discord_use_default")
@@ -37,6 +46,8 @@ class PreferencesStore(private val context: Context) {
     val DISCORD_DETAILS = stringPreferencesKey("discord_details_template")
     val DISCORD_STATE = stringPreferencesKey("discord_state_template")
     val DISCORD_TIMER = booleanPreferencesKey("discord_show_timer")
+    val DISCORD_TIMER_RESET = booleanPreferencesKey("discord_timer_reset_on_change")
+    val DISCORD_IMAGE_MODE =stringPreferencesKey("discord_image_mode")
     val DISCORD_BOXART = booleanPreferencesKey("discord_show_boxart")
     val DISCORD_ONE_TO_ONE_ICONS = booleanPreferencesKey("discord_1_to_1_icons")
     val DISCORD_BTN1_ENABLED = booleanPreferencesKey("discord_btn1_enabled")
@@ -49,8 +60,35 @@ class PreferencesStore(private val context: Context) {
         AppPreferences(
             activeConsoleId = prefs[Keys.ACTIVE_CONSOLE_ID],
             pollingIntervalSeconds = prefs[Keys.POLLING_INTERVAL_SEC] ?: 15,
+            themeStyle = prefs[Keys.THEME_STYLE] ?: "DEFAULT_XENON",
+            x360Dark = prefs[Keys.X360_DARK] ?: true,
+            topDock = prefs[Keys.TOP_DOCK] ?: false,
         )
       }
+
+  /** Synchronous mirror of the theme so the first frame already uses the right look (no flash). */
+  private val themeCache = context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE)
+
+  fun cachedThemeStyle(): String = themeCache.getString("style", null) ?: "DEFAULT_XENON"
+
+  fun cachedX360Dark(): Boolean = themeCache.getBoolean("x360_dark", true)
+
+  fun cachedTopDock(): Boolean = themeCache.getBoolean("top_dock", false)
+
+  suspend fun setX360Dark(dark: Boolean) {
+    themeCache.edit().putBoolean("x360_dark", dark).apply()
+    context.dataStore.edit { prefs -> prefs[Keys.X360_DARK] = dark }
+  }
+
+  suspend fun setTopDock(top: Boolean) {
+    themeCache.edit().putBoolean("top_dock", top).apply()
+    context.dataStore.edit { prefs -> prefs[Keys.TOP_DOCK] = top }
+  }
+
+  suspend fun setThemeStyle(name: String) {
+    themeCache.edit().putString("style", name).apply()
+    context.dataStore.edit { prefs -> prefs[Keys.THEME_STYLE] = name }
+  }
 
   suspend fun setActiveConsoleId(id: Long?) {
     context.dataStore.edit { prefs ->
@@ -81,9 +119,15 @@ class PreferencesStore(private val context: Context) {
             detailsTemplate = prefs[Keys.DISCORD_DETAILS] ?: "{game}",
             stateTemplate = prefs[Keys.DISCORD_STATE] ?: "{platform}",
             showTimer = prefs[Keys.DISCORD_TIMER] ?: true,
-            showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
+            resetTimerOnChange = prefs[Keys.DISCORD_TIMER_RESET] ?: false,
+            imageMode =
+                DiscordImageMode.fromName(prefs[Keys.DISCORD_IMAGE_MODE])
+                    ?: DiscordImageMode.migrate(
+                        showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
+                        oneToOneIcons = prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] ?: false,
+                        customUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
+                    ),
             customImageUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
-            useOneToOneIcons = prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] ?: false,
             button1Enabled = prefs[Keys.DISCORD_BTN1_ENABLED] ?: false,
             button2Enabled = prefs[Keys.DISCORD_BTN2_ENABLED] ?: false,
         )
@@ -99,9 +143,9 @@ class PreferencesStore(private val context: Context) {
       prefs[Keys.DISCORD_DETAILS] = settings.detailsTemplate
       prefs[Keys.DISCORD_STATE] = settings.stateTemplate
       prefs[Keys.DISCORD_TIMER] = settings.showTimer
-      prefs[Keys.DISCORD_BOXART] = settings.showBoxart
+      prefs[Keys.DISCORD_TIMER_RESET] = settings.resetTimerOnChange
+      prefs[Keys.DISCORD_IMAGE_MODE] = settings.imageMode.name
       prefs[Keys.DISCORD_IMAGE] = settings.customImageUrl.trim()
-      prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] = settings.useOneToOneIcons
       prefs[Keys.DISCORD_BTN1_ENABLED] = settings.button1Enabled
       prefs[Keys.DISCORD_BTN2_ENABLED] = settings.button2Enabled
     }

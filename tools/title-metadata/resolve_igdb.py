@@ -243,6 +243,10 @@ def main():
                     except ValueError:
                         pass
     todo = [r for r in index if r[0].upper() not in done]
+    only = os.environ.get("ONLY_IDS")
+    if only:  # comma-separated title ids: re-resolve just these (used after pin/name fixes)
+        wanted = {x.strip().upper() for x in only.split(",") if x.strip()}
+        todo = [r for r in todo if r[0].upper() in wanted]
     limit = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     if limit:
         todo = todo[:limit]
@@ -300,6 +304,8 @@ def main():
             if games:
                 best = max(games, key=lambda g: score_names(g, probes, want_year))
                 row = to_row(tid, best, score_names(best, probes, want_year))
+                if tid in pins:
+                    row["confidence"] = max(row["confidence"], 100)   # hand-picked: always trusted
         except Exception as error:
             log.write(tid + "\tERROR\t" + str(error) + "\n")
             log.flush()

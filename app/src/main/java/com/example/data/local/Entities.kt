@@ -18,6 +18,8 @@ data class ConsoleProfileEntity(
     val protocolMode: String = ProtocolMode.AUTO.name,
     val macAddresses: String = "",
     val lastConnectedAtMs: Long? = null,
+    /** Stable console fingerprint (XBDM debug name) used to re-find the console after an IP change. */
+    val identityKey: String = "",
 ) {
   fun resolvedProtocolMode(): ProtocolMode =
       ProtocolMode.entries.firstOrNull { it.name == protocolMode } ?: ProtocolMode.AUTO

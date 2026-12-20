@@ -18,6 +18,7 @@ import com.example.network.readXefuDiscIdentity
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class ConsoleConnectionRepository(
     private val consoleDao: ConsoleProfileDao,
@@ -51,8 +52,50 @@ class ConsoleConnectionRepository(
     if (merged != current) consoleDao.updateMacAddresses(id, merged)
   }
 
-  fun scanLan(xbdmPort: Int = 730, auroraPort: Int = 9999): Flow<ScanProgress> =
-      lanScanner.scanSubnet(xbdmPort = xbdmPort, auroraPort = auroraPort)
+  fun scanLan(
+      xbdmPort: Int = 730,
+      auroraPort: Int = 9999,
+      hintOctets: List<Int> = emptyList(),
+      timeoutScale: Int = 1,
+  ): Flow<ScanProgress> =
+      lanScanner.scanSubnet(
+          xbdmPort = xbdmPort,
+          auroraPort = auroraPort,
+          hintOctets = hintOctets,
+          timeoutScale = timeoutScale,
+      )
+
+  /** Stores the console's debug name the first time it is readable; it is the IP-independent key. */
+  suspend fun ensureIdentity(profile: ConsoleProfileEntity) {
+    if (profile.identityKey.isNotBlank()) return
+    val name = xbdmClient.readDebugName(profile.ipAddress, profile.xbdmPort) ?: return
+    consoleDao.updateIdentityKey(profile.id, name)
+  }
+
+  /**
+   * Hunts for [profile] on the LAN after it stopped answering. Neighbouring addresses are probed
+   * first (a DHCP renewal usually lands close by), then the whole /24. Matches by MAC or console
+   * name only, never by IP, and returns the console's new address (already saved) or null.
+   */
+  suspend fun relocate(profile: ConsoleProfileEntity): String? {
+    val last = profile.ipAddress.substringAfterLast('.').toIntOrNull()
+    val hints = if (last == null) emptyList() else (1..12).flatMap { listOf(last + it, last - it) }
+    val others = consoleDao.observeAll().first().filter { it.id != profile.id }
+    // Pass 1 is fast; pass 2 waits longer, because a console that is loading answers slowly.
+    val found =
+        listOf(1, 4).firstNotNullOfOrNull { scale ->
+          val seen = scanLan(profile.xbdmPort, profile.auroraPort, hints, scale).first { it.isFinished }.discovered
+          ConsoleMatcher.pickRelocated(profile, seen, others)
+        } ?: return null
+    if (found.ipAddress == profile.ipAddress) return null
+    consoleDao.updateIpAddress(profile.id, found.ipAddress)
+    found.macAddresses.forEach { rememberMacAddress(profile.id, it) }
+    if (profile.identityKey.isBlank() && found.identityKey.isNotBlank()) {
+      consoleDao.updateIdentityKey(profile.id, found.identityKey)
+    }
+    xefuProbe = null
+    return found.ipAddress
+  }
 
   suspend fun diagnose(
       ip: String,

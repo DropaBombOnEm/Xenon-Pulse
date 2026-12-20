@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Search
@@ -73,9 +72,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.theme.xenonShape
 import com.example.R
 import com.example.data.MediaStore
 import com.example.data.TitleMetadata
+import com.example.data.GameTitleIds
 import com.example.data.local.GameMetadataEntity
 import com.example.model.EnrichProgress
 import com.example.model.GamePlatform
@@ -117,7 +118,6 @@ fun CatalogScreen(
     onCloseGameDetail: () -> Unit,
     enrichProgress: EnrichProgress,
     onIndexConsole: () -> Unit,
-    onFixNames: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -158,7 +158,6 @@ fun CatalogScreen(
             installedCount = installedCount,
             enrichProgress = enrichProgress,
             onIndexConsole = onIndexConsole,
-            onFixNames = onFixNames,
             onRetryUnresolved = onRetryUnresolved,
         )
       }
@@ -253,7 +252,7 @@ private fun ViewToggleRow(
 ) {
   Surface(
       color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      shape = RoundedCornerShape(12.dp),
+      shape = xenonShape(12.dp),
       modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
@@ -271,10 +270,10 @@ private fun ViewToggleRow(
                 } else {
                   MaterialTheme.colorScheme.onSurfaceVariant
                 },
-            shape = RoundedCornerShape(8.dp),
+            shape = xenonShape(8.dp),
             modifier =
                 Modifier.weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(xenonShape(8.dp))
                     .clickable { onViewModeChange(mode) }
                     .testTag("view_mode_${mode.name.lowercase()}"),
         ) {
@@ -328,7 +327,6 @@ private fun OfflineSyncHeaderCard(
     installedCount: Int,
     onRetryUnresolved: () -> Unit,
     onIndexConsole: () -> Unit,
-    onFixNames: () -> Unit,
 ) {
   Card(
       shape = MaterialTheme.shapes.large,
@@ -385,19 +383,11 @@ private fun OfflineSyncHeaderCard(
           Spacer(modifier = Modifier.width(8.dp))
           Text("Index Console")
         }
-        OutlinedButton(
-            onClick = onFixNames,
-            enabled = !enrichProgress.isRunning,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f).height(48.dp).testTag("fix_names_button"),
-        ) {
-          Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Fix Names")
-        }
+        // Only offered when something is actually unresolved.
+        if (enrichProgress.unresolvedCount > 0) {
         OutlinedButton(
             onClick = onRetryUnresolved,
-            enabled = !enrichProgress.isRunning && enrichProgress.unresolvedCount > 0,
+            enabled = !enrichProgress.isRunning,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             modifier = Modifier.weight(1f).height(48.dp).testTag("retry_unresolved_button"),
         ) {
@@ -405,10 +395,11 @@ private fun OfflineSyncHeaderCard(
           Spacer(modifier = Modifier.width(8.dp))
           Text("Retry Unresolved")
         }
+        }
       }
 
       if (enrichProgress.errorMessage != null) {
-        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = xenonShape(10.dp)) {
           Text(
               text = enrichProgress.errorMessage,
               style = MaterialTheme.typography.bodySmall,
@@ -426,7 +417,7 @@ private fun OfflineSyncHeaderCard(
           if (enrichProgress.total > 0) {
             LinearProgressIndicator(
                 progress = { enrichProgress.done.toFloat() / enrichProgress.total },
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier.fillMaxWidth().clip(xenonShape(4.dp)),
             )
           }
         }
@@ -439,7 +430,7 @@ private fun OfflineSyncHeaderCard(
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
   Surface(
       color = MaterialTheme.colorScheme.surfaceContainer,
-      shape = RoundedCornerShape(12.dp),
+      shape = xenonShape(12.dp),
       border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
       modifier = modifier,
   ) {
@@ -477,7 +468,7 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
           modifier =
               Modifier.width(52.dp)
                   .aspectRatio(0.72f)
-                  .clip(RoundedCornerShape(8.dp))
+                  .clip(xenonShape(8.dp))
                   .background(MaterialTheme.colorScheme.surfaceContainerHighest),
           contentAlignment = Alignment.Center,
       ) {
@@ -502,10 +493,18 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           PlatformBadge(platform = platform, isXeFuActive = game.isBackwardsCompatOg)
+          val appContext = LocalContext.current
+          val idsLabel =
+              remember(game.titleId, game.alternateTitleIds, game.platform) {
+                GameTitleIds.label(GameTitleIds.forDisplay(appContext, game))
+              }
           Text(
-              text = game.titleId,
+              text = idsLabel,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
           )
           if (game.supportsSystemLink) {
             Text(
@@ -517,16 +516,6 @@ private fun CatalogGameRow(game: GameMetadataEntity, onClick: () -> Unit) {
         }
       }
     }
-  }
-}
-
-/** "A", "A & B" or "A, B & C" - a deduped row keeps its alternate title ids here. */
-private fun titleIdsLabel(canonical: String, alternates: String): String {
-  val all = listOf(canonical) + alternates.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-  return when (all.size) {
-    1 -> all[0]
-    2 -> "${all[0]} & ${all[1]}"
-    else -> all.dropLast(1).joinToString(", ") + " & " + all.last()
   }
 }
 
@@ -548,7 +537,7 @@ private fun GameDetailSheetContent(
         modifier =
             Modifier.width(132.dp)
                 .aspectRatio(0.72f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(xenonShape(12.dp))
                 .align(Alignment.CenterHorizontally),
         contentAlignment = Alignment.Center,
     ) {
@@ -572,8 +561,13 @@ private fun GameDetailSheetContent(
             isXeFuActive = game.isBackwardsCompatOg,
         )
         Text(text = game.title, style = MaterialTheme.typography.headlineSmall)
-        val titleIds = titleIdsLabel(game.titleId, game.alternateTitleIds)
-        val titleIdsPrefix = if (game.alternateTitleIds.isBlank()) "Title ID: " else "Title IDs: "
+        val detailContext = LocalContext.current
+        val shownIds =
+            remember(game.titleId, game.alternateTitleIds, game.platform) {
+              GameTitleIds.forDisplay(detailContext, game)
+            }
+        val titleIds = GameTitleIds.label(shownIds)
+        val titleIdsPrefix = if (shownIds.size <= 1) "Title ID: " else "Title IDs: "
         Text(
             text = titleIdsPrefix + titleIds,
             style = MaterialTheme.typography.labelMedium,

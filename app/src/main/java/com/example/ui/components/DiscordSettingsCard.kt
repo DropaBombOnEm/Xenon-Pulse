@@ -33,7 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.discord.DiscordClients
 import com.example.data.discord.DiscordStatus
-import com.example.data.local.DiscordCardText
+import com.example.data.local.DiscordImageMode
 import com.example.data.local.DiscordSettings
 import kotlinx.coroutines.delay
 
@@ -78,7 +78,7 @@ fun DiscordSettingsCard(
       }
 
       Text(
-          "Talks to the Discord app on this device. The Use Default switch connects the built-in Xenon Pulse application; untoggle it to paste your own Discord Application ID (registered with the Social SDK enabled). Nothing is published while the switch is off or no ID is set.",
+          "Shows what you're playing on your Discord profile. Needs the Discord app on this phone. Xenon Pulse ships with its own Application ID; turn off Use Default to use yours.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -122,41 +122,45 @@ fun DiscordSettingsCard(
           onCommit = { onUpdate(settings.copy(stateTemplate = it)) },
       )
       Text(
-          "Tip: {gamertag} and {gamerscore} come from Aurora's telemetry - they fill in only "
-              + "while the console is polled over an Aurora connection (and stay empty on an "
-              + "XBDM-only link), and they always reflect Player 1, the first account signed in "
-              + "on the console.",
+          "{gamertag} and {gamerscore} need an Aurora connection and show Player 1's account.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
-      ToggleRow("Send boxart as the large image", settings.showBoxart) {
-        onUpdate(settings.copy(showBoxart = it))
-      }
-      ToggleRow("Use 1:1 Icons For Presence", settings.useOneToOneIcons) {
-        onUpdate(settings.copy(useOneToOneIcons = it))
+      Text("Images", style = MaterialTheme.typography.titleSmall)
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DiscordImageMode.entries.forEach { mode ->
+          FilterChip(
+              selected = settings.imageMode == mode,
+              onClick = { onUpdate(settings.copy(imageMode = mode)) },
+              label = { Text(mode.label) },
+              modifier = Modifier.testTag("discord_image_${mode.name}"),
+          )
+        }
       }
       Text(
-          "When on, the large image uses MobCat's square game icon for the running title id "
-              + "(https://github.com/MobCat/MobCats-original-xbox-game-list/tree/main/icon for "
-              + "Original Xbox, https://github.com/MobCat/MobCats-xbox-360-game-list/tree/main/icon "
-              + "for Xbox 360). Titles MobCat has not indexed fall back to the boxart list.",
+          settings.imageMode.hint,
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      if (settings.imageMode == DiscordImageMode.CUSTOM) {
+        SettingsField(
+            value = settings.customImageUrl,
+            label = "Image link (https)",
+            maxLength = 300,
+            keyboardType = KeyboardType.Uri,
+            modifier = Modifier.fillMaxWidth(),
+            onCommit = { onUpdate(settings.copy(customImageUrl = it)) },
+        )
+      }
       ToggleRow("Show elapsed timer", settings.showTimer) {
         onUpdate(settings.copy(showTimer = it))
       }
-      Text(
-          "Image source: " +
-              (settings.customImageUrl.trim().takeIf { it.startsWith("https://") }
-                  ?: if (!settings.showBoxart && !settings.useOneToOneIcons) "none"
-                  else if (settings.useOneToOneIcons) "MobCat 1:1 icon (https, verified)"
-                  else "boxart (https, verified)"),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-
+      if (settings.showTimer) {
+        ToggleRow("Reset timer when game or app changes", settings.resetTimerOnChange) {
+          onUpdate(settings.copy(resetTimerOnChange = it))
+        }
+      }
       Text("Discord client", style = MaterialTheme.typography.titleSmall)
       val context = LocalContext.current
       val detected = remember { DiscordClients.detect(context) }
@@ -198,14 +202,6 @@ fun DiscordSettingsCard(
         }
       }
       if (showAdvanced) {
-        SettingsField(
-            value = settings.customImageUrl,
-            label = "Custom image URL (https, optional)",
-            maxLength = 300,
-            keyboardType = KeyboardType.Uri,
-            modifier = Modifier.fillMaxWidth(),
-            onCommit = { onUpdate(settings.copy(customImageUrl = it)) },
-        )
         Text("Buttons", style = MaterialTheme.typography.titleSmall)
         ToggleRow("Game Info button", settings.button1Enabled) {
           onUpdate(settings.copy(button1Enabled = it))

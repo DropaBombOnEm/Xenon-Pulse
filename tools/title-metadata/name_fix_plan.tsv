@@ -1,0 +1,501 @@
+decision	titleId	category	current name	current igdb	reference name	candidate igdb	candidate name	score	year	platforms
+KEEP	41510001	low_overlap	R/C Helicopter: Indoor Flight Simulation	61826	Petit Copter	61826	R/C Helicopter: Indoor Flight Simulation	44	2001	Xbox
+CHANGE	415607DB	low_overlap	X-MenTheOfficialGame		X-Men: The Official Game	4578	X-Men: The Official Game	120	2006	Xbox 360
+CHANGE	415607E4	low_overlap	History Civil War: Secret Missions	7010	The History Channel: Civil War - A Nation Divided	7009	The History Channel: Civil War - A Nation Divided	120	2006	Xbox 360
+CHANGE	415607E5	low_overlap	Cabelas Safari		Cabela's African Safari	6931	Cabela's African Safari	87	2006	Xbox 360
+CHANGE	415607FA	low_overlap	Spider-Man FoF		Spider-Man: Friend or Foe	5180	Spider-Man: Friend or Foe	137	2007	Xbox 360
+CHANGE	41560802	low_overlap	SOF Payback		Soldier of Fortune: Payback	3113	Soldier of Fortune: Payback	137	2007	Xbox 360
+CHANGE	41560806	low_overlap	WSOP 2008		World Series of Poker 2008: Battle for the Bracelets	5289	World Series of Poker 2008: Battle for the Bracelets	137	2007	Xbox 360
+CHANGE	41560825	low_overlap	CW Secret Missions		The History Channel: Civil War - Secret Missions	47404	The History Channel: Civil War - Secret Missions	137	2008	Xbox 360
+CHANGE	4156084C	low_overlap	Transformers WFC		Transformers: War for Cybertron	555	Transformers: War for Cybertron	137	2010	Xbox 360
+CHANGE	41560857	low_overlap	Bakugan: Defenders of the Core	6909	Bakugan: Battle Brawlers	4703	Bakugan Battle Brawlers	122	2009	Xbox 360
+CHANGE	4156085F	low_overlap	Cabelas BGH 2010		Cabela's Big Game Hunter 2010	4736	Cabela's Big Game Hunter 2010	137	2009	Xbox 360
+CHANGE	41560877	low_overlap	HowToTrainYourDragon		How to Train Your Dragon	7012	How to Train Your Dragon	137	2010	Xbox 360
+CHANGE	4156088F	low_overlap	Cabelas NAA		Cabela's North American Adventures	7809	Cabela's North American Adventures	137	2010	Xbox 360
+CHANGE	41560890	low_overlap	Cabelas DH 2011		Cabela's Dangerous Hunts 2011	4738	Cabela's Dangerous Hunts 2011	137	2010	Xbox 360
+CHANGE	41560891	low_overlap	Bakugan DOTC		Bakugan: Defenders of the Core	6909	Bakugan: Defenders of the Core	137	2010	Xbox 360
+CHANGE	415608BE	low_overlap	Cabelas Survival SoK		Cabela's Survival: Shadows of Katmai	6651	Cabela's Survival: Shadows of Katmai	137	2011	Xbox 360
+CHANGE	415608C2	low_overlap	Cabelas Hunting Party		Cabela's Big Game Hunter: Hunting Party	20219	Cabela's Big Game Hunter: Hunting Party	137	2011	Xbox 360
+KEEP	415608D3	low_overlap	MIB: Alien Crisis	5005	Men In Black: Alien Crisis	5005	MIB: Alien Crisis	72	2012	Xbox 360
+CHANGE	415707DA	low_overlap	BLAZBLUE CS		BlazBlue: Continuum Shift	6750	BlazBlue: Continuum Shift	137	2009	Xbox 360
+CHANGE	415807D5	low_overlap	BlazBlue: Continuum Shift	6750	BlazBlue: Calamity Trigger	6441	BlazBlue: Calamity Trigger	137	2008	Xbox 360
+CHANGE	415907D7	low_overlap	BCFx Doug Williams Ed		Black College Football: The Xperience - The Doug Williams Edition	47439	Black College Football: The Xperience	97	2009	Xbox 360
+CHANGE	424107D1	low_overlap	Zegapain XOR	68017	Zegapain NOT	68015	Zegapain NOT	120	2006	Xbox 360
+CHANGE	424507D1	low_overlap	KUF Circle of Doom		Kingdom Under Fire: Circle of Doom	18108	Kingdom Under Fire: Circle of Doom	137	2007	Xbox 360
+UNVERIFIED	4343000B	low_overlap	Pro Cast Sports Fishing	91678	Lake masters					
+UNVERIFIED	434D000E	low_overlap	TOCA Race Driver	267534	DTM Race Driver Live					
+UNVERIFIED	434D0011	low_overlap	TOCA Race Driver 2	6201	DTM Race Driver 2 - Ultimate Racing Simulator					
+UNVERIFIED	434D0050	low_overlap	TOCA Race Driver 3	907	DTM Race Driver 3 - The Ultimate Racing Simulator					
+CHANGE	434D07D8	low_overlap	ICC Cricket 2007		Brian Lara International Cricket 2007	6927	Brian Lara International Cricket 2007	137	2007	Xbox 360
+CHANGE	434D0801	low_overlap	Turning Point FRDE		Turning Point: Fall of Liberty	7221	Turning Point: Fall of Liberty	137	2008	Xbox 360
+CHANGE	434E07D5	low_overlap	SBK NA		SBK: Superbike World Championship	7178	SBK 08: Superbike World Championship	90	2008	Xbox 360
+UNVERIFIED	435A07E3	low_overlap	Mushihimesama Disc Xbox 360		Mushihime-sama HD					
+KEEP	4541003E	low_overlap	The Lord of the Rings: The Return of the King	2973	LotR: The Return of the King	2973	The Lord of the Rings: The Return of the King	72	2003	Xbox
+CHANGE	454107D7	low_overlap	FIFA 06 RTFWC		FIFA 06: Road to FIFA World Cup	22342	FIFA 06: Road to FIFA World Cup	120	2005	Xbox 360
+CHANGE	454107DF	low_overlap	LOTR BFME II		The Lord of the Rings: The Battle for Middle-earth II	3155	The Lord of the Rings: The Battle for Middle-earth II	120	2006	Xbox 360
+CHANGE	454107FA	low_overlap	Harry Potter HBP		Harry Potter and the Half-Blood Prince	4906	Harry Potter and the Half-Blood Prince	137	2009	Xbox 360
+CHANGE	45410819	low_overlap	Harry Potter OOTP		Harry Potter and the Order of the Phoenix	3011	Harry Potter and the Order of the Phoenix	120	2007	Xbox 360
+CHANGE	45410870	low_overlap	TigerWoodsPGATOUR 09		Tiger Woods PGA Tour 09	5222	Tiger Woods PGA Tour 09	137	2008	Xbox 360
+KEEP	454108C5	low_overlap	Brütal Legend	212	Brutal Legend	212	Brütal Legend	92	2009	Xbox 360
+CHANGE	454108D9	low_overlap	GI JOE PAL		G.I. Joe: The Rise of Cobra	4877	G.I. Joe: The Rise of Cobra	137	2009	Xbox 360
+CHANGE	454108EE	low_overlap	TigerWoodsPGATOUR 11		Tiger Woods PGA Tour 11	5224	Tiger Woods PGA Tour 11	137	2010	Xbox 360
+CHANGE	4541099F	low_overlap	Zumas Revenge Collection		Zuma's Revenge!	8322	Zuma's Revenge!	120	2009	Xbox 360
+CHANGE	454D07D2	low_overlap	FlatOut UC		FlatOut: Ultimate Carnage	3777	FlatOut: Ultimate Carnage	137	2007	Xbox 360
+CHANGE	464F07DB	low_overlap	Field Stream TOC		Field & Stream: Total Outdoorsman Challenge	67081	Field & Stream: Total Outdoorsman Challenge	137	2010	Xbox 360
+UNVERIFIED	46530003	low_overlap	Thousand Land	62072	ThousandLand					
+CHANGE	465307DA	low_overlap	AC for Answer		Armored Core for Answer	5493	Armored Core: For Answer	105	2008	Xbox 360
+CHANGE	465607DC	low_overlap	CHAOSHEAD らぶChuChu		Chaos;Head Love Chu*Chu!	6935	Chaos;Head Love Chu Chu!	122	2010	Xbox 360
+UNVERIFIED	465607E8	low_overlap	SteinsGate FD		Steins;Gate: Hiyoku Renri no Darling	22357	Steins;Gate: My Darling's Embrace	49	2011	Xbox 360
+CHANGE	465607EC	low_overlap	RoboticsNotes Disc Xbox 360		Robotics;Notes	7162	Robotics;Notes	137	2012	Xbox 360
+CHANGE	474907D2	low_overlap	BPS The Hunt		Bass Pro Shops: The Hunt	51049	Bass Pro Shops: The Hunt	137	2010	Xbox 360
+CHANGE	475207D1	low_overlap	WAR TECHSenkoNoRonde		WarTech: Senko no Ronde	7245	WarTech: Senko no Ronde	87	2005	Xbox 360
+UNVERIFIED	475207F6	low_overlap	Mamorukun Curse!	7065	Mamoru-kun wa Norowarete Shimatta					
+UNVERIFIED	48500002	low_overlap	Special Forces Nemesis Strike	47373	Counter Terrorist Special Forces - Fire for Effect					
+KEEP	485507D2	low_overlap	Far East of Eden Ziria: Harukanaru Jipang	7214	Tengai Makyou Ziria: Haruka naru Jipang	7214	Far East of Eden Ziria: Harukanaru Jipang	1	2006	Xbox 360
+KEEP	494607D6	low_overlap	Agarest Senki Zero: Dawn of War	66468	Agarest Senki: Reappearance	66468	Agarest Senki Zero: Dawn of War	50	2010	Xbox 360
+UNVERIFIED	4947001C	low_overlap	MicroMachines	94846	Micro Machines					
+CHANGE	494707DB	low_overlap	BulletWitch		Bullet Witch	6928	Bullet Witch	120	2006	Xbox 360
+KEEP	4B490002	low_overlap	Castle Shikigami 2	4149	Shikigami no Shiro II	4149	Castle Shikigami 2	47	2003	Xbox
+CHANGE	4B4D07E0	low_overlap	naild		Nail'd	7096	Nail'd	137	2010	Xbox 360
+UNVERIFIED	4B4E000E	low_overlap	Shadow of Destiny	208716	Shadow of Memories					
+CHANGE	4B4E07D3	low_overlap	Hellboy TSoE		Hellboy: The Science of Evil	7007	Hellboy: The Science of Evil	137	2008	Xbox 360
+CHANGE	4B4E07DC	low_overlap	DDRDS Universe		Dance Dance Revolution Universe	6953	Dance Dance Revolution Universe	120	2007	Xbox 360
+CHANGE	4B4E07E2	low_overlap	KR AI Encore		Karaoke Revolution Presents: American Idol Encore	21350	Karaoke Revolution Presents: American Idol Encore	137	2008	Xbox 360
+CHANGE	4B4E07E7	low_overlap	DDRDS Universe 2		Dancing Stage Universe 2	6957	Dancing Stage Universe 2	137	2008	Xbox 360
+CHANGE	4B4E07F3	low_overlap	KR AI Encore 2		Karaoke Revolution Presents: American Idol Encore 2	47432	Karaoke Revolution Presents: American Idol Encore 2	120	2008	Xbox 360
+KEEP	4B4F0001	low_overlap	Nobunaga's Ambition: Ranseiki	267525	Nobunaga no Yabou Ranseiki	267525	Nobunaga's Ambition: Ranseiki	72	2001	Xbox
+KEEP	4B4F07F9	low_overlap	Nobunaga's Ambition: Tendou	78305	Nobunaga no Yabou: Tendou	78305	Nobunaga's Ambition: Tendou	72	2009	Xbox 360
+CHANGE	4B4F07FA	low_overlap	DW Strikeforce		Dynasty Warriors: Strikeforce	6983	Dynasty Warriors: Strikeforce	137	2009	Xbox 360
+UNVERIFIED	4B5807D5	low_overlap	tsurugi no machi no ihojin siro no oukyu		Tsurugi no Machi no Ihoujin: Shiro no Oukyuu	18905	Stranger of Sword City	42	2014	Xbox 360
+CHANGE	4C4107E2	low_overlap	SWTCW Republic Heroes		Star Wars: The Clone Wars - Republic Heroes	210	Star Wars: The Clone Wars - Republic Heroes	137	2009	Xbox 360
+UNVERIFIED	4C530002	low_overlap	Alfa Romeo Racing Italiano	5721	SCAR - Squadra Corse Alfa Romeo					
+UNVERIFIED	4D530023	low_overlap	Sneakers	6053	Nezmix					
+UNVERIFIED	4D5300D4	low_overlap	Pocket Bike Racer	2729	PocketBike Racer					
+CHANGE	4D5307D1	low_overlap	PGR 3		Project Gotham Racing 3	3322	Project Gotham Racing 3	120	2005	Xbox 360
+KEEP	4D5307F2	low_overlap	Viva Piñata	7236	Viva Pinata	7236	Viva Piñata	42	2006	Xbox 360
+CHANGE	4D5307F9	low_overlap	PGR 4		Project Gotham Racing 4	2540	Project Gotham Racing 4	137	2007	Xbox 360
+CHANGE	4D530832	low_overlap	Scene It LCA		Scene It? Lights Camera Action	7182	Scene It? Lights, Camera, Action	122	2007	Xbox 360
+UNVERIFIED	4D53085F	low_overlap	Viva Piñata TIP		Viva Pinata: Trouble in Paradise	7238	Viva Piñata: Trouble in Paradise	75	2008	Xbox 360
+CHANGE	4D530860	low_overlap	Scene It BOS		Scene It? Box Office Smash	7181	Scene It? Box Office Smash	137	2008	Xbox 360
+UNVERIFIED	4D57000F	low_overlap	RedCard 2003	46027	Red Card 2003					
+CHANGE	4E4D07D6	low_overlap	LoveFOOTBALL		Love Football	7059	Love Football	120	2006	Xbox 360
+CHANGE	4E4D07DF	low_overlap	WarhammerBattleMarch		Warhammer: Battle March	20786	Warhammer: Battle March	135	2008	Xbox 360
+CHANGE	4E4D0800	low_overlap	DW GUNDAM 2		Dynasty Warriors: Gundam 2	6978	Dynasty Warriors: Gundam 2	137	2008	Xbox 360
+UNVERIFIED	4F580001	low_overlap	Conspiracy: Weapons of Mass Destruction	22310	Conspiracy: WoMD					
+UNVERIFIED	534307D4	low_overlap	Tomb RaiderLegend		Tomb Raider Legend	1161	Tomb Raider: Legend	72	2006	Xbox 360
+CHANGE	534507E6	low_overlap	Sega Rally Online Arcade	20592	SEGA Rally Revo	1574	Sega Rally Revo	120	2007	Xbox 360
+CHANGE	53450810	low_overlap	Sonics UGC		Sonic's Ultimate Genesis Collection	7189	Sonic's Ultimate Genesis Collection	137	2009	Xbox 360
+UNVERIFIED	535107D2	low_overlap	PlayOnline Viewer		Final Fantasy XI - Beta					
+UNVERIFIED	53550009	low_overlap	Psyvariar 2: The Will to Fabricate	5993	Psyvariar 2 Extended Edition					
+CHANGE	543407D1	low_overlap	SONA-NYL THE VIOLET SHADOW		Shiei no Sona-Nyl Refrain: What a Beautiful Memories	268861	Shiei no Sona-Nyl Refrain: What a Beautiful Memories	137	2014	Xbox 360
+CHANGE	545107D5	low_overlap	Juiced 2 HIN		Juiced 2: Hot Import Nights	7024	Juiced 2: Hot Import Nights	120	2007	Xbox 360
+CHANGE	545107E1	low_overlap	Avatar TLA TBE		Avatar: The Last Airbender - The Burning Earth	4685	Avatar: The Last Airbender - The Burning Earth	120	2007	Xbox 360
+CHANGE	54510835	low_overlap	WoO Sprint Cars		World of Outlaws: Sprint Cars	7487	World of Outlaws: Sprint Cars	137	2010	Xbox 360
+CHANGE	54510850	low_overlap	SpongeBob SquarePants	318737	SpongeBob's Truth or Square	5190	SpongeBob's Truth or Square	137	2009	Xbox 360
+CHANGE	545407FD	low_overlap	F4 ROTSS		Fantastic Four: Rise of the Silver Surfer	4853	Fantastic Four: Rise of the Silver Surfer	137	2007	Xbox 360
+UNVERIFIED	545408AB	low_overlap	MLB 2K13	7064	Major League Baseball 2K13					
+CHANGE	555307D7	low_overlap	TCs SC Double Agent		Tom Clancy's Splinter Cell: Double Agent	7469	Tom Clancy's Splinter Cell: Double Agent	87	2006	Xbox 360
+CHANGE	555307F0	low_overlap	Tom Clancys GRAW 2		Tom Clancy's Ghost Recon Advanced Warfighter 2	1301	Tom Clancy's Ghost Recon Advanced Warfighter 2	120	2007	Xbox 360
+CHANGE	55530808	low_overlap	AA True Soldiers		America's Army: True Soldiers	5482	America's Army: True Soldiers	137	2007	Xbox 360
+CHANGE	5553080B	low_overlap	SplinterCellConviction		Tom Clancy's Splinter Cell: Conviction	562	Tom Clancy's Splinter Cell: Conviction	137	2010	Xbox 360
+KEEP	565707D4	low_overlap	Meikyuu Xross Blood	25664	Meikyuu Cross Blood: Reloaded	25664	Meikyuu Xross Blood	72	2010	Xbox 360
+CHANGE	575207F1	low_overlap	LOTG		Legend of the Guardians: The Owls of Ga'Hoole	4968	Legend of the Guardians: The Owls of Ga'Hoole	137	2010	Xbox 360
+CHANGE	575207F2	low_overlap	WtWTA		Where the Wild Things Are	5278	Where the Wild Things Are	137	2009	Xbox 360
+CHANGE	575207F5	low_overlap	Scene It? Lights, Camera, Action	7182	Scene It? Bright Lights! Big Screen!	5141	Scene It? Bright Lights! Big Screen!	137	2009	Xbox 360
+UNVERIFIED	58410867	low_overlap	Elements of Destruction	21517	ElementsOfDestruction					
+CHANGE	58410875	low_overlap	Rocket Bowl	209106	RocketBowl	70227	RocketBowl	87	2004	Xbox 360
+UNVERIFIED	58410877	low_overlap	Pac-Man Championship Edition	20900	Pac-Man C.E.	21737	Pac-Man: Championship Edition DX	46	2010	Xbox 360
+UNVERIFIED	58410895	low_overlap	Screwjumper!	21884	Screw Jumper!					
+CHANGE	584108F9	low_overlap	Sea Life Safari	21829	Sealife Safari	180991	Sealife Safari	120	2007	Xbox 360
+UNVERIFIED	58410907	low_overlap	Encleverment Experiment	67956	EnclevermentExperiment					
+UNVERIFIED	58410985	low_overlap	Cyber Troopers Virtual-On Oratorio Tangram	9190	Virtual-On OT					
+KEEP	584109AE	low_overlap	The King of Fighters: Sky Stage	79083	KOF SKY STAGE	79083	The King of Fighters: Sky Stage	50	2010	Xbox 360
+UNVERIFIED	584109C1	low_overlap	Bust-A-Move Live!	21102	Puzzle Bobble Live!					
+KEEP	584109DD	low_overlap	Final Fight: Double Impact	21098	Final Fight: DblImpact	21098	Final Fight: Double Impact	92	2010	Xbox 360
+KEEP	58410A1F	low_overlap	Neo Geo Battle Coliseum	21518	NEOGEO BATTLE COLISEUM	21518	Neo Geo Battle Coliseum	70	2005	Xbox 360
+UNVERIFIED	58410A38	low_overlap	Dance Dance Revolution	140274	Dance! It's your Stage	6956	Dancing Stage Universe	30	2007	Xbox 360
+KEEP	58410A7A	low_overlap	Castlevania: Harmony of Despair	1147	Castlevania HD	1147	Castlevania: Harmony of Despair	50	2010	Xbox 360
+UNVERIFIED	584111EE	low_overlap	R.A.W: Realms of Ancient War	10753	RAW					
+KEEP	58411226	low_overlap	Scary Girl	16284	Scarygirl	16284	Scary Girl	122	2012	Xbox 360
+KEEP	5841125A	low_overlap	Counter-Strike: Global Offensive	1372	Counter-Strike: GO	1372	Counter-Strike: Global Offensive	50	2012	Xbox 360
+KEEP	584113C2	low_overlap	Teenage Mutant Ninja Turtles: Out of the Shadows	2598	TMNT: Out of the Shadows	2598	Teenage Mutant Ninja Turtles: Out of the Shadows	49	2013	Xbox 360
+UNVERIFIED	58411446	low_overlap	Guacamelee! Super Turbo Championship Edition	8862	Guacamelee! STCE					
+UNVERIFIED	58411457	low_overlap	Monopoly Plus	20313	Monolopy Plus					
+UNVERIFIED	5855091F	low_overlap	Kickn It		Kick'n It					
+UNVERIFIED	58550921	low_overlap	Lets Draw Share		Let's Draw & Share!					
+UNVERIFIED	5855094D	low_overlap	Kobolds Quest		Kobold's Quest					
+UNVERIFIED	58550959	low_overlap	Elemental Wizards TCG	272435	Elemental Wizard					
+UNVERIFIED	5855095D	low_overlap	Kings Cup		King's Cup					
+UNVERIFIED	58550976	low_overlap	Pigs Cant Fly		Pigs Can't Fly					
+UNVERIFIED	5855097A	low_overlap	Dont Feed the Trolls		Don't Feed the Trolls					
+UNVERIFIED	5855097B	low_overlap	Sidereal Defense	54357	Sideral Defense					
+UNVERIFIED	585509DF	low_overlap	Youre All Diseased		You're All Diseased!					
+UNVERIFIED	585509E4	low_overlap	Whos the Daddy		Who's the Daddy					
+UNVERIFIED	58550A0B	low_overlap	Santas Xmas Dash		Santa's Xmas Dash					
+UNVERIFIED	58550A11	low_overlap	Cassies Christmas Magic		Cassie's Christmas Magic					
+UNVERIFIED	58550A17	low_overlap	Cassies Animal Sounds		Cassie's Animal Sounds					
+UNVERIFIED	58550A1A	low_overlap	Lets Get Fiscal		Let's Get Fiscal					
+UNVERIFIED	58550A39	low_overlap	AvatarBall弾き		AvatarBall					
+UNVERIFIED	58550A70	low_overlap	LARA		L.A.R.A					
+UNVERIFIED	58550A91	low_overlap	OCD		O.C.D.					
+UNVERIFIED	58550AD6	low_overlap	Mayflys Castle		Mayfly's Castle					
+UNVERIFIED	58550AF3	low_overlap	Clyde Hoppers Trajectory		Clyde Hopper's Trajectory					
+UNVERIFIED	58550B5D	low_overlap	Washingtons Wig		Washington's Wig					
+UNVERIFIED	58550B62	low_overlap	Andys Notepad Saucers		Andy's Notepad [Saucers]					
+UNVERIFIED	58550B70	low_overlap	Zandris Revenge		Zandri's Revenge					
+UNVERIFIED	58550B95	low_overlap	Learn the US Presidents		Learn the U.S Presidents					
+UNVERIFIED	58550BD6	low_overlap	Dance Zombies Dance		Bath Salt Zombies					
+CHANGE	5A4507D1	low_overlap	Check vs. Mate	52496	Battle vs. Chess	177076	Battle vs. Chess	87	2007	Xbox 360
+KEEP	41430013	number_differs	NBA Jam	8997	NBA Jam 2004	8997	NBA Jam	95	2003	Xbox
+UNVERIFIED	415607D6	number_differs	Quake II	286	Quake 4 Bonus Disc					
+UNVERIFIED	415607D9	number_differs	WSOP TOC		World Series of Poker: Tournament of Champions - 2007 Edition	5288	World Series of Poker: Tournament of Champions	80	2006	Xbox 360
+KEEP	41560800	number_differs	Cabela's Big Game Hunter 2008	4735	Cabela's Big Game Hunter	4735	Cabela's Big Game Hunter 2008	95	2007	Xbox 360
+CHANGE	41560886	number_differs	LLWS2010		Little League World Series Baseball 2010	66621	Little League World Series Baseball 2010	137	2010	Xbox 360
+KEEP	41560889	number_differs	Rapala Pro Bass Fishing	21740	Rapala Pro Bass Fishing 2010	21740	Rapala Pro Bass Fishing	80	2007	Xbox 360
+UNVERIFIED	42410001	number_differs	Digimon Rumble Arena 2	3877	Digimon Battle Chronicle					
+CHANGE	424907D1	number_differs	WSC2009		WSC Real 09: World Snooker Championship	5293	WSC Real 09: World Snooker Championship	137	2009	Xbox 360
+UNVERIFIED	43430008	number_differs	Capcom vs. SNK 2 EO	86343	CAPCOM VS. SNK2 EO					
+KEEP	434D0019	number_differs	Chelsea Club Football 2005	267908	Club Football: Chelsea FC	267908	Chelsea Club Football 2005	47	2004	Xbox
+KEEP	434D0023	number_differs	Hamburg Club Football 2005	267904	Club Football: Hamburger SV	267904	Hamburg Club Football 2005	47	2004	Xbox
+KEEP	434D0028	number_differs	England International Football	92334	England International Football: 2004 Edition	92334	England International Football	97	2004	Xbox
+KEEP	434D004E	number_differs	Brian Lara International Cricket 2005	5757	Brian Lara International Cricket	5757	Brian Lara International Cricket 2005	97	2005	Xbox
+UNVERIFIED	435607D1	number_differs	WCP All In		World Championship Poker 2: All In					
+CHANGE	435A07D8	number_differs	ESPGALUDA2		Espgaluda II Black Label	80457	Espgaluda II: Black Label	122	2010	Xbox 360
+UNVERIFIED	435A07D9	number_differs	DeathSmiles2 X		Deathsmiles II X: Makai no Merry Christmas					
+CHANGE	445007F3	number_differs	Macching Maker X tentative Disc Xbox 360		Machi-ing Maker 4	65510	Machi-ing Maker 4	137	2011	Xbox 360
+UNVERIFIED	4541080F	number_differs	The Orange Box	339	The Orange Box - Half-Life 2 (incl. Episodes 1 & 2) / Team Fortress 2 / Portal					
+KEEP	45410961	number_differs	Need for Speed: Most Wanted	3193	Need for Speed: Most Wanted (2012)	3193	Need for Speed: Most Wanted	97	2012	Xbox 360
+CHANGE	45410964	number_differs	NHL12		NHL 12	952	NHL 12	137	2011	Xbox 360
+KEEP	45410967	number_differs	FIFA 12: UEFA Euro 2012	22265	FIFA 12	22265	FIFA 12: UEFA Euro 2012	97	2012	Xbox 360
+CHANGE	4541099B	number_differs	EA SPORTS NHL13		NHL 13	2986	NHL 13	137	2012	Xbox 360
+CHANGE	454109BE	number_differs	NHL14		NHL 14	3003	NHL 14	137	2013	Xbox 360
+UNVERIFIED	4553000C	number_differs	Championship Manager: Season 01/02	5769	Championship Manager 2002-2003					
+UNVERIFIED	464507DC	number_differs	Farming Simulator 2013	3180	Farming Simulator					
+CHANGE	465307D6	number_differs	ARMORED CORE4		Armored Core 4	5491	Armored Core 4	87	2006	Xbox 360
+KEEP	465607D4	number_differs	11 Eyes: CrossOver	47396	11eyes CrossOver	47396	11 Eyes: CrossOver	122	2009	Xbox 360
+UNVERIFIED	465607F4	number_differs	Disorder6	63124	Disorder 6					
+UNVERIFIED	494D0855	number_differs	Family Games Demo Disc -- Toys R Us		Official Xbox Magazine Demo Disc 94					
+UNVERIFIED	4B4E0008	number_differs	International Superstar Soccer 2	3957	International Superstar Soccer2					
+KEEP	4B4E000B	number_differs	ESPN International Winter Sports 2002	3905	ESPN International Winter Sports	3905	ESPN International Winter Sports 2002	97	2002	Xbox
+KEEP	4B4E07DA	number_differs	Winning Eleven: Pro Evolution Soccer 2007	220952	Pro Evolution Soccer 6	220952	Winning Eleven: Pro Evolution Soccer 2007	31	2006	Xbox 360
+CHANGE	4B4E07E6	number_differs	PES2008		Pro Evolution Soccer 2008	4647	Pro Evolution Soccer 2008	137	2007	Xbox 360
+KEEP	4B4E0810	number_differs	N3II: Ninety-Nine Nights	7095	N3II: Ninety-Nine Nights II	7095	N3II: Ninety-Nine Nights	97	2010	Xbox 360
+CHANGE	4B4E083C	number_differs	Metal Gear Solid: Peace Walker - HD Edition	45178	Metal Gear Solid HD Collection	20741	Metal Gear Solid HD Collection	137	2011	Xbox 360
+CHANGE	4B4F0007	number_differs	Shin Sangoku Musou 4 Special	395999	Dynasty Warriors 5	5820	Dynasty Warriors 5	137	2005	Xbox
+UNVERIFIED	4B4F07D1	number_differs	Dynasty Warriors 5: Special	247095	Dynasty Warriors 5 Special (Shin Sangoku Musou 4 Special)					
+CHANGE	4C5307D7	number_differs	SBKX		SBK X: Superbike World Championship	7180	SBK X: Superbike World Championship	137	2010	Xbox 360
+CHANGE	4D4A07D5	number_differs	Night at the Museum 2		Night at the Museum: Battle of the Smithsonian	5073	Night at the Museum: Battle of the Smithsonian - The Video Game	97	2009	Xbox 360
+CHANGE	4D4A07D8	number_differs	GHP2		Greg Hastings Paintball 2	24317	Greg Hastings Paintball 2	137	2010	Xbox 360
+CHANGE	4D5307D2	number_differs	Kameo 2	279663	Kameo: Elements of Power	7029	Kameo: Elements of Power	87	2005	Xbox 360
+UNVERIFIED	4D570008	number_differs	MLB Slugfest 2003	47334	MLB SlugFest 20-03					
+UNVERIFIED	4D570009	number_differs	MLB SlugFest 2004	23819	MLB SlugFest 20-04					
+UNVERIFIED	4E4D080B	number_differs	Magnacarta2		MagnaCarta II	7061	MagnaCarta 2	72	2009	Xbox 360
+UNVERIFIED	504707D8	number_differs	Bejeweled 3	202091	Plants vs. Zombies / Peggle / Zuma					
+CHANGE	513107D1	number_differs	MotoGP13		MotoGP 13	7450	MotoGP 13	137	2013	Xbox 360
+CHANGE	513107D5	number_differs	MotoGP14		MotoGP 14	7451	MotoGP 14	135	2014	Xbox 360
+CHANGE	513107D9	number_differs	MotoGP15		MotoGP 15	11275	MotoGP 15	137	2015	Xbox 360
+KEEP	524C07D1	number_differs	Crash Time	6945	Cobra 11: Crash Time	6945	Crash Time	67	2007	Xbox 360
+KEEP	5345000E	number_differs	World Series Baseball	81662	World Series Baseball 2002	81662	World Series Baseball	95	2002	Xbox
+KEEP	53450088	number_differs	OutRun 2006: Coast 2 Coast	2054	OutRun 2006: Coast to Coast	2054	OutRun 2006: Coast 2 Coast	92	2006	Xbox
+CHANGE	534507DF	number_differs	WSC2007		World Snooker Championship 2007	7248	World Snooker Championship 2007	137	2007	Xbox 360
+UNVERIFIED	5351081C	number_differs	Hitman HD Pack	106171	Hitman HD Trilogy - Hitman 2: Silent Assassin / Hitman: Contracts					
+CHANGE	54430006	number_differs	Dead or Alive 2 Ultimate	47302	Dead or Alive Ultimate	318500	Dead or Alive Ultimate	137	2004	Xbox
+CHANGE	544D0007	number_differs	Knights of the Temple II	11007	Knights of the Temple	1222	Knights of the Temple: Infernal Crusade	97	2004	Xbox
+KEEP	54510101	number_differs	AFL Premiership 2005	73847	AFL Premiership	73847	AFL Premiership 2005	97	2005	Xbox
+KEEP	5451082C	number_differs	Warhammer 40,000: Space Marine	578	Warhammer 40000: Space Marine	578	Warhammer 40,000: Space Marine	122	2011	Xbox 360
+UNVERIFIED	5454088F	number_differs	Borderlands Triple Pack	268734	Borderlands - Game of the Year Edition	21758	Borderlands: Game of the Year Edition	37	2010	Xbox 360
+CHANGE	555307D5	number_differs	Tom Clancy's Ghost Recon Advanced Warfighter 2	1301	Tom Clancy's Ghost Recon Advanced Warfighter	1300	Tom Clancy's Ghost Recon Advanced Warfighter	87	2006	Xbox,Xbox 360
+CHANGE	55530816	number_differs	TCs HAWX		Tom Clancy's H.A.W.X.	983	Tom Clancy's H.A.W.X	122	2009	Xbox 360
+UNVERIFIED	5553081B	number_differs	Tom Clancy's Ghost Recon	1294	Tom Clancy's Ghost Recon Advanced Warfighter 2 - Legacy Edition Bonus Disc					
+UNVERIFIED	55530883	number_differs	Who Wants to Be a Millionaire: 2012 Edition	65596	Who Wants to Be a Millionaire?					
+KEEP	555308B7	number_differs	Watch Dogs	1121	Watch_Dogs	1121	Watch Dogs	122	2014	Xbox 360
+KEEP	575207EA	number_differs	Watchmen: The End Is Nigh	7246	Watchmen: The End is Nigh - Parts 1 & 2	7246	Watchmen: The End Is Nigh	72	2009	Xbox 360
+CHANGE	584107DB	number_differs	Outpost Kaloki	80108	Outpost Kaloki X	20508	Outpost Kaloki X	87	2005	Xbox 360
+UNVERIFIED	584107F4	number_differs	Street Fighter IV	884	Street Fighter II: Hyper Fighting	20878	Street Fighter II Turbo: Hyper Fighting	42	1992	Xbox 360
+UNVERIFIED	58410860	number_differs	Magic: The Gathering - Duels of the Planeswalkers 2012	16173	Magic: The Gathering					
+KEEP	5841086E	number_differs	Super Puzzle Fighter II Turbo HD Remix	23072	Puzzle Fighter HD	23072	Super Puzzle Fighter II Turbo HD Remix	32	2007	Xbox 360
+UNVERIFIED	58410870	number_differs	Teenage Mutant Ninja Turtles	19967	TMNT 1989 Arcade					
+CHANGE	584108D0	number_differs	Samurai Shodown Sen	23272	Samurai Shodown II	19986	Samurai Shodown II	87	1994	Xbox 360
+UNVERIFIED	584108D1	number_differs	The King of Fighters '98: Ultimate Match	43643	KOF98UM					
+KEEP	58410904	number_differs	SoulCalibur IV	1567	Soulcalibur	1567	SoulCalibur IV	97	2008	Xbox 360
+KEEP	5841090D	number_differs	Penny Arcade Adventures: On the Rain-Slick Precipice of Darkness - Episode One	14979	Penny Arcade Episode 1	14979	Penny Arcade Adventures: On the Rain-Slick Precipice of Darkness - Episode One	45	2008	Xbox 360
+KEEP	58410927	number_differs	Penny Arcade Adventures: On the Rain-Slick Precipice of Darkness - Episode Two	14917	Penny Arcade Episode 2	14917	Penny Arcade Adventures: On the Rain-Slick Precipice of Darkness - Episode Two	45	2008	Xbox 360
+UNVERIFIED	58410964	number_differs	Alien Breed Evolution	21109	Alien Breed Episode 1					
+KEEP	58410981	number_differs	Family Game Night 4: The Game Show	20220	Family Game Night	20220	Family Game Night 4: The Game Show	97	2011	Xbox 360
+UNVERIFIED	58410990	number_differs	Exit 2	28961	EXIT2					
+UNVERIFIED	58410998	number_differs	NCAA Basketball 09: March Madness Edition	47427	NCAA Basketball MME					
+KEEP	584109AD	number_differs	The King of Fighters 2002: Unlimited Match	22952	KOF2002UM	22952	The King of Fighters 2002: Unlimited Match	45	2009	Xbox 360
+KEEP	584109BF	number_differs	Command & Conquer: Red Alert 3 - Commander's Challenge	833	Commander's Challenge	833	Command & Conquer: Red Alert 3 - Commander's Challenge	42	2009	Xbox 360
+UNVERIFIED	584111E2	number_differs	Deep Black	1056	Deep Black - Episode 1					
+UNVERIFIED	5841120C	number_differs	Shank 2	9623	Shank2					
+UNVERIFIED	5841140A	number_differs	The Raven: Legacy of a Master Thief	7667	The Raven Episode 1					
+UNVERIFIED	58550966	number_differs	GET TO THA CHOPPA TWOOO2		GET TO THA CHOPPA TWOOO!!2					
+UNVERIFIED	58550983	number_differs	ZOMBIECRAFTT1 SAMPLER		ZOMBIECRAFTT!!1 SAMPLER					
+UNVERIFIED	585509CC	number_differs	Moe Mekuri 25 萌めくり25		Moe Mekuri 2.52.5					
+UNVERIFIED	58550A1E	number_differs	Attanck2		Attanck!2					
+UNVERIFIED	58550A37	number_differs	AppPack 20		AppPack 2.0					
+UNVERIFIED	58550AB0	number_differs	Attanck3		Attanck!3					
+KEEP	58550B94	number_differs	Undead Syndrome Episode 1	152019	The Undead Syndrome	152019	Undead Syndrome Episode 1	72	2012	Xbox 360
+KEEP	41430017	partial_overlap	Dakar 2: The World's Ultimate Rally	3868	Dakar Rally 2 - Worlds Ultimate Rally	3868	Dakar 2: The World's Ultimate Rally	72	2003	Xbox
+UNVERIFIED	41560050	partial_overlap	SeaWorld Adventure Park: Shamu's Deep Sea Adventures	50565	Sea World: Shamu's Deep Sea Adventures					
+KEEP	434D0016	partial_overlap	Bayern Munich Club Football	267885	Club Football: FC Bayern München	267885	Bayern Munich Club Football	46	2003	Xbox
+KEEP	434D0030	partial_overlap	AJAX Club Football 2005	47305	Club Football 2005: Liverpool FC	47305	AJAX Club Football 2005	50	2004	Xbox
+UNVERIFIED	45410811	partial_overlap	UEFA CL 2006-2007	83854	UEFA Champions League 2006-2007					
+UNVERIFIED	465607D2	partial_overlap	DoDonPachi DaiOuJou: Black Label Extra	77998	DoDonPachi Dai-Ou-Jou Black Label Extra					
+KEEP	475807D1	partial_overlap	Lucha Libre AAA: Héroes del Ring	7060	Lucha Libre AAA: Heroes del Ring	7060	Lucha Libre AAA: Héroes del Ring	42	2010	Xbox 360
+KEEP	485507D3	partial_overlap	Momotaro Dentetsu 16 Gold	67826	Momotarou Dentetsu 16 Gold	67826	Momotaro Dentetsu 16 Gold	92	2007	Xbox 360
+KEEP	4A570004	partial_overlap	Yetisports Arctic Adventure	43239	Yetisports Arctic Adventures	43239	Yetisports Arctic Adventure	97	2005	Xbox
+KEEP	4B4E0009	partial_overlap	Winter X-Games Snowboarding 2002	47303	ESPN X-Games Snowboarding 2002	47303	Winter X-Games Snowboarding 2002	72	2002	Xbox
+KEEP	4B4E0812	partial_overlap	Konami Classics Vol. 1	47386	Konami Classics: Volume 1	47386	Konami Classics Vol. 1	67	2009	Xbox 360
+KEEP	4B4E0813	partial_overlap	Konami Classics Vol. 2	47368	Konami Classics: Volume 2	47368	Konami Classics Vol. 2	67	2010	Xbox 360
+KEEP	4D4B07D4	partial_overlap	Serious Sam HD: The Second Encounter	13181	Serious Sam HD: The First and Second Encounters	13181	Serious Sam HD: The Second Encounter	72	2010	Xbox 360
+UNVERIFIED	53450825	partial_overlap	SEGA MEGA DRIVE UC		Sega Mega Drive Ultimate Collection					
+UNVERIFIED	53550004	partial_overlap	Yonenaga Kunio no Shogi Seminar	54942	Yonenaga Kunio no Shougi Seminar					
+UNVERIFIED	53550005	partial_overlap	Takahashi Akiko no Mahjong Seminar	54944	Takahashi Junko no Mahjong Seminar					
+UNVERIFIED	535907D1	partial_overlap	Moe Moe 2-ji Daisenryaku 2 Chu	66872	Moe Moe 2-Ji Daisenryaku Ultra Deluxe					
+UNVERIFIED	544B0004	partial_overlap	Plus Plum 2	62227	Plus Plumb 2					
+CHANGE	553107D1	partial_overlap	ルートダブル - Before Crime After Days -		Root Double: Before Crime * After Days	79295	Root Double: Before Crime * After Days	137	2012	Xbox 360
+UNVERIFIED	573607D8	partial_overlap	Pétanque Master 2	81755	Obut Pétanque 2					
+CHANGE	575207D3	partial_overlap	F.E.A.R. 2: Reborn	22886	F.E.A.R. 2: Project Origin	520	F.E.A.R. 2: Project Origin	137	2009	Xbox 360
+UNVERIFIED	5841092B	partial_overlap	Merv Griffin's Crosswords	50945	Merv Griffin's Xwords					
+KEEP	58411408	partial_overlap	Castlevania: Lords of Shadow - Mirror of Fate HD	9715	Castlevania: Lord of Shadow - Mirror of Fate HD	9715	Castlevania: Lords of Shadow - Mirror of Fate HD	92	2013	Xbox 360
+UNVERIFIED	58550963	partial_overlap	Arons Journey in Dreamland		Aron's Journey in Dreamland					
+UNVERIFIED	585509F2	partial_overlap	A Day at Gmas House in Winter		A Day at Gma's House in Winter					
+CHANGE	58550A56	partial_overlap	Dont Die Dateless Dummy		Don't Die Dateless, Dummy!	33198	Don't Die Dateless, Dummy!	112	2012	Xbox 360
+UNVERIFIED	58550AC7	partial_overlap	Ogres Phantasm Sword Quest		Ogre's Phantasm Sword Quest					
+UNVERIFIED	58550B09	partial_overlap	Denizens Den-The Black Knight		Denizen's Den-The Black Knight					
+UNVERIFIED	58550B60	partial_overlap	Penny Arcades Rain-slick 3		Penny Arcade's Rain-slick 3	14980	Penny Arcade's On the Rain-Slick Precipice of Darkness 3	24	2012	Xbox 360
+UNVERIFIED	58550B80	partial_overlap	Princess Ponys Happy Bounce		Princess Pony's Happy Bounce					
+CHANGE	58550B81	partial_overlap	Whos Gonna Get The Girl		Who's Gonna Get The Girl	271966	Who's Gonna Get the Girl?	97	2012	Xbox 360
+KEEP	41510003	subset_abbrev	Sentou Yousei Yukikaze: Yousei no Mau Sora	153607	Sentou Yousei Yukikaze	153607	Sentou Yousei Yukikaze: Yousei no Mau Sora	97	2003	Xbox
+KEEP	41530001	subset_abbrev	Break Nine: World Billiards Tournament	5755	Break Nine Billiards	5755	Break Nine: World Billiards Tournament	51	2002	Xbox
+KEEP	4156000D	subset_abbrev	Wakeboarding Unleashed Featuring Shaun Murray	23694	Wakeboarding Unleashed	23694	Wakeboarding Unleashed Featuring Shaun Murray	97	2003	Xbox
+UNVERIFIED	415607D3	subset_abbrev	Gun Gun Pixies H H	222105	Gun					
+UNVERIFIED	4156080E	subset_abbrev	Tony Hawk's Proving Ground	2700	Tony Hawk's Proving Ground - Demo Disc					
+CHANGE	4156081D	subset_abbrev	Madagascar 2		Madagascar: Escape 2 Africa	3765	Madagascar: Escape 2 Africa	137	2008	Xbox 360
+KEEP	4156081F	subset_abbrev	007: Blood Stone	1648	James Bond 007: Blood Stone	1648	James Bond 007: Blood Stone	137	2010	Xbox 360
+KEEP	415608FD	subset_abbrev	Teenage Mutant Ninja Turtles	19967	Nickelodeon's Teenage Mutant Ninja Turtles	19967	Teenage Mutant Ninja Turtles	70	2013	Xbox 360
+CHANGE	41560912	subset_abbrev	The Voice	26291	The Voice: I Want You	84953	The Voice: I Want You	137	2014	Xbox 360
+CHANGE	4156091F	subset_abbrev	Skylanders: SuperChargers - Portal Owner's Pack	82418	Skylanders: SuperChargers	11058	Skylanders: SuperChargers	137	2015	Xbox 360
+KEEP	41560924	subset_abbrev	King's Quest: Chapter 1 - A Knight to Remember	28048	King's Quest - Chapter 1	28048	King's Quest: Chapter 1 - A Knight to Remember	97	2015	Xbox 360
+UNVERIFIED	41560926	subset_abbrev	King's Quest	8260	King's Quest - The Complete Collection					
+UNVERIFIED	424107D2	subset_abbrev	Culdcept Saga	6949	Culdcept Saga (Updated Version)	268850	Culdcept Saga Title Update Version	-13	2007	Xbox 360
+KEEP	424907D4	subset_abbrev	WSC Real 11	95364	WSC Real 11: World Snooker Championship	95364	WSC Real 11	97	2011	Xbox 360
+CHANGE	425407D1	subset_abbrev	Jumper	205099	Jumper: Griffin's Story	4944	Jumper: Griffin's Story	137	2008	Xbox 360
+KEEP	42560001	subset_abbrev	Tron 2.0	6217	Tron 2.0: Killer App	6217	Tron 2.0	97	2003	Xbox
+KEEP	425607E5	subset_abbrev	Toy Story 3: The Video Game	5240	Toy Story 3	5240	Toy Story 3: The Video Game	97	2010	Xbox 360
+KEEP	42560816	subset_abbrev	Epic Mickey 2: The Power of Two	1510	Disney Epic Mickey 2: The Power of Two	1510	Epic Mickey 2: The Power of Two	72	2012	Xbox 360
+KEEP	43430007	subset_abbrev	Marvel vs. Capcom 2: New Age of Heroes	8247	Marvel vs. Capcom 2	8247	Marvel vs. Capcom 2: New Age of Heroes	80	2000	Xbox
+KEEP	43430010	subset_abbrev	Capcom Fighting Evolution	99551	Capcom Fighting Evolution ~ Capcom Fighting Jam	99551	Capcom Fighting Evolution	97	2004	Xbox
+CHANGE	434307FC	subset_abbrev	Super Street Fighter IV: Arcade Edition	20586	Super Street Fighter IV	7198	Super Street Fighter IV	137	2010	Xbox 360
+CHANGE	43430814	subset_abbrev	Dragon's Dogma: Dark Arisen	16300	Dragon's Dogma	3968	Dragon's Dogma	137	2012	Xbox 360
+KEEP	43430822	subset_abbrev	Resident Evil Code: Veronica X HD	20622	Resident Evil Code: Veronica X	20622	Resident Evil Code: Veronica X HD	97	2011	Xbox 360
+KEEP	434607D2	subset_abbrev	Akatsuki no Amaneka to Aoi Kyojin: Pashiate Bunmei Kenkyuukai Koubouki	5480	Akatsuki no Amaneka to Aoi Kyojin	5480	Akatsuki no Amaneka to Aoi Kyojin: Pashiate Bunmei Kenkyuukai Koubouki	95	2010	Xbox 360
+KEEP	434607D6	subset_abbrev	Cross Channel: For All People	137171	Cross Channel: In Memory of All People	137171	Cross Channel: For All People	22	2004	Xbox 360
+KEEP	434D000C	subset_abbrev	AC Milan Club Football	267875	Club Football: AC Milan	267875	AC Milan Club Football	112	2003	Xbox
+KEEP	434D0012	subset_abbrev	AJAX Club Football	267877	Club Football: Ajax Amsterdam	267877	AJAX Club Football	48	2003	Xbox
+KEEP	434D0013	subset_abbrev	Arsenal Club Football	22246	Club Football: Arsenal	22246	Arsenal Club Football	112	2003	Xbox
+KEEP	434D0014	subset_abbrev	Aston Villa Club Football	267891	Club Football: Aston Villa	267891	Aston Villa Club Football	112	2003	Xbox
+KEEP	434D0015	subset_abbrev	FC Barcelona Club Football	267881	Club Football: FC Barcelona	267881	FC Barcelona Club Football	112	2003	Xbox
+KEEP	434D0017	subset_abbrev	Borussia Dortmund Club Football	267884	Club Football: Borussia Dortmund	267884	Borussia Dortmund Club Football	112	2003	Xbox
+KEEP	434D0018	subset_abbrev	Celtic FC Club Football	267883	Club Football: Celtic FC	267883	Celtic FC Club Football	112	2003	Xbox
+KEEP	434D001C	subset_abbrev	Juventus Club Football	267879	Club Football: Juventus	267879	Juventus Club Football	112	2003	Xbox
+KEEP	434D001D	subset_abbrev	Leeds United Club Football	267889	Club Football: Leeds United	267889	Leeds United Club Football	112	2003	Xbox
+KEEP	434D0020	subset_abbrev	Manchester United Club Football	52013	Club Football: Manchester United	52013	Manchester United Club Football	112	2003	Xbox
+KEEP	434D0021	subset_abbrev	Rangers Club Football	267876	Club Football: Rangers FC	267876	Rangers Club Football	49	2003	Xbox
+KEEP	434D0022	subset_abbrev	Real Madrid Club Football	141135	Club Football: Real Madrid	141135	Real Madrid Club Football	112	2003	Xbox
+KEEP	434D002F	subset_abbrev	Manchester United Club Football 2005	269395	Club Football 2005: Manchester United	269395	Manchester United Club Football 2005	112	2004	Xbox
+KEEP	434D0031	subset_abbrev	Arsenal Club Football 2005	47345	Club Football 2005 Arsenal	47345	Arsenal Club Football 2005	112	2004	Xbox
+KEEP	434D0033	subset_abbrev	Aston Villa Club Football 2005	267895	Club Football 2005: Aston Villa	267895	Aston Villa Club Football 2005	112	2004	Xbox
+KEEP	434D0035	subset_abbrev	Celtic FC Club Football 2005	267902	Club Football 2005 Celtic	267902	Celtic FC Club Football 2005	50	2004	Xbox
+KEEP	434D0036	subset_abbrev	Rangers Club Football 2005	269396	Club Football 2005: Rangers FC	269396	Rangers Club Football 2005	50	2004	Xbox
+KEEP	434D0037	subset_abbrev	Real Madrid Club Football 2005	267898	Club Football 2005: Real Madrid	267898	Real Madrid Club Football 2005	112	2004	Xbox
+KEEP	434D0038	subset_abbrev	FC Barcelona Club Football 2005	267909	Club Football 2005: FC Barcelona	267909	FC Barcelona Club Football 2005	112	2004	Xbox
+KEEP	434D003A	subset_abbrev	AC Milan Club Football 2005	94442	Club Football 2005: AC Milan	94442	AC Milan Club Football 2005	112	2004	Xbox
+KEEP	434D003C	subset_abbrev	Juventus Club Football 2005	267900	Club Football 2005: Juventus	267900	Juventus Club Football 2005	112	2004	Xbox
+KEEP	434D003F	subset_abbrev	Borussia Dortmund Club Football 2005	267893	Club Football 2005: Borussia Dortmund	267893	Borussia Dortmund Club Football 2005	112	2004	Xbox
+KEEP	434D0040	subset_abbrev	Newcastle United Club Football 2005	267896	Club Football 2005: Newcastle United	267896	Newcastle United Club Football 2005	112	2004	Xbox
+KEEP	434D0041	subset_abbrev	Birmingham City Club Football 2005	267894	Club Football 2005: Birmingham City	267894	Birmingham City Club Football 2005	112	2004	Xbox
+KEEP	434D0042	subset_abbrev	Tottenham Hotspur Club Football 2005	267897	Club Football 2005: Tottenham Hotspur	267897	Tottenham Hotspur Club Football 2005	112	2004	Xbox
+KEEP	434D0043	subset_abbrev	Paris Saint-Germain Club Football 2005	267911	Club Football 2005: Paris Saint-Germain	267911	Paris Saint-Germain Club Football 2005	112	2004	Xbox
+KEEP	434D0044	subset_abbrev	Olympique de Marseille Club Football 2005	267907	Club Football 2005: Olympique de Marseille	267907	Olympique de Marseille Club Football 2005	112	2004	Xbox
+KEEP	434D0819	subset_abbrev	Colin McRae: Dirt 2	561	DiRT 2	561	Colin McRae: Dirt 2	67	2009	Xbox 360
+KEEP	4356000A	subset_abbrev	Pinball Hall of Fame: The Gottlieb Collection	4067	Pinball Hall of Fame	4067	Pinball Hall of Fame: The Gottlieb Collection	97	2004	Xbox
+KEEP	435607D9	subset_abbrev	Man vs. Wild With Bear Grylls	4995	Man vs. Wild	4995	Man vs. Wild With Bear Grylls	97	2011	Xbox 360
+UNVERIFIED	435A07E8	subset_abbrev	Cave Shooting Collection	159258	Cave Shooting Collection - DLC Install Disc					
+KEEP	44500801	subset_abbrev	Madagascar 3: The Video Game	19648	Madagascar 3	19648	Madagascar 3: The Video Game	97	2012	Xbox 360
+KEEP	44500803	subset_abbrev	Rise of the Guardians: The Video Game	5124	Rise of the Guardians	5124	Rise of the Guardians: The Video Game	97	2012	Xbox 360
+KEEP	45410007	subset_abbrev	EA Sports F1 2001	5829	F1 2001	5829	EA Sports F1 2001	67	2001	Xbox
+UNVERIFIED	4541000B	subset_abbrev	2002 FIFA World Cup	583	2002 FIFA World Cup Korea Japan					
+KEEP	4541003B	subset_abbrev	FIFA Soccer 2004	3136	FIFA 2004	3136	FIFA Soccer 2004	51	2003	Xbox
+KEEP	4541004A	subset_abbrev	UEFA Euro 2004: Portugal	925	UEFA Euro 2004	925	UEFA Euro 2004: Portugal	97	2004	Xbox
+UNVERIFIED	45410074	subset_abbrev	Cricket 2005	5790	EA Sports Cricket 2005					
+KEEP	454107ED	subset_abbrev	Superman Returns: The Videogame	6182	Superman Returns	6182	Superman Returns: The Videogame	78	2006	Xbox,Xbox 360
+UNVERIFIED	45410864	subset_abbrev	Madden NFL 09	4984	Madden NFL 09 20th Anniversary Collector's Edition					
+KEEP	454108BC	subset_abbrev	FIFA 10: Ultimate Team	22973	FIFA 10	22973	FIFA 10: Ultimate Team	97	2010	Xbox 360
+KEEP	454108CA	subset_abbrev	Rock Band: Country Track Pack	68407	Rock Band Track Pack: Country	68407	Rock Band: Country Track Pack	112	2009	Xbox 360
+KEEP	454108CD	subset_abbrev	Rock Band: Metal Track Pack	67778	Rock Band Track Pack: Metal	67778	Rock Band: Metal Track Pack	112	2009	Xbox 360
+KEEP	454108F3	subset_abbrev	FIFA Soccer 11	503	FIFA 11	503	FIFA Soccer 11	50	2010	Xbox 360
+KEEP	4541092C	subset_abbrev	Rock Band Country Track Pack 2	91206	Rock Band Track Pack: Country 2	91206	Rock Band Country Track Pack 2	112	2011	Xbox 360
+KEEP	4541094D	subset_abbrev	Tiger Woods PGA Tour 12	5225	Tiger Woods PGA Tour 12: The Masters	5225	Tiger Woods PGA Tour 12	97	2011	Xbox 360
+UNVERIFIED	45410966	subset_abbrev	Family Game Night 4: The Game Show	20220	Hasbro Family Game Night 4: The Game Show					
+UNVERIFIED	45410998	subset_abbrev	EA Sports FIFA Soccer 13		FIFA 13	2153	FIFA Soccer 13	0	2012	Xbox 360
+KEEP	454109A9	subset_abbrev	Tiger Woods PGA Tour 14	5227	Tiger Woods PGA Tour 14: Masters Historic Edition	5227	Tiger Woods PGA Tour 14	97	2013	Xbox 360
+CHANGE	454109D0	subset_abbrev	Titanfall: Deluxe Edition	83876	Titanfall	2115	Titanfall	137	2014	Xbox 360
+UNVERIFIED	454109EC	subset_abbrev	EA SPORTS NHL Legacy Edition		NHL Legacy Edition	36848	NHL: Legacy Edition	62	2015	Xbox 360
+KEEP	45530006	subset_abbrev	Blood Omen 2: Legacy of Kain	3823	Blood Omen 2	3823	Blood Omen 2: Legacy of Kain	97	2002	Xbox
+KEEP	4553001D	subset_abbrev	LEGO Star Wars: The Video Game	2681	LEGO Star Wars	2681	LEGO Star Wars: The Video Game	97	2005	Xbox
+CHANGE	455607D8	subset_abbrev	Mayhem	7066	Mayhem 3D	106248	Mayhem 3D	137	2011	Xbox 360
+KEEP	464507DA	subset_abbrev	Tour de France 2012	94161	Le Tour de France 2012	94161	Tour de France 2012	92	2012	Xbox 360
+UNVERIFIED	464507DE	subset_abbrev	Tour de France 2013	83860	Le Tour de France 2013 - 100th Edition					
+KEEP	464507E0	subset_abbrev	Tour de France 2014	80876	Le Tour de France 2014	80876	Tour de France 2014	92	2014	Xbox 360
+CHANGE	464F0803	subset_abbrev	Sniper Elite 3: Camouflage Weapons Pack	254534	Sniper Elite III	8366	Sniper Elite III	137	2014	Xbox 360
+UNVERIFIED	465607D8	subset_abbrev	Steins;Gate	7194	Steins;Gate - Platinum Collection					
+CHANGE	474907D1	subset_abbrev	The Strike	34011	Bass Pro Shops: The Strike	4706	Bass Pro Shops: The Strike	137	2009	Xbox 360
+KEEP	484507D4	subset_abbrev	Rugby Challenge	3009	Jonah Lomu Rugby Challenge	3009	Rugby Challenge	72	2011	Xbox 360
+KEEP	484507D7	subset_abbrev	Rugby Challenge 2	7166	Jonah Lomu Rugby Challenge 2	7166	Rugby Challenge 2	72	2013	Xbox 360
+KEEP	49470023	subset_abbrev	Crazy Taxi 3: High Roller	1807	Crazy Taxi 3	1807	Crazy Taxi 3: High Roller	97	2002	Xbox
+CHANGE	494707F4	subset_abbrev	Ghostbusters	80815	Ghostbusters: The Video Game	566	Ghostbusters: The Video Game	137	2009	Xbox 360
+UNVERIFIED	494C0002	subset_abbrev	Braveknight: The Knight of Lieveland		Braveknight					
+KEEP	4A570009	subset_abbrev	Panzer Elite Action: Fields of Glory	5978	Panzer Elite Action	5978	Panzer Elite Action: Fields of Glory	97	2006	Xbox
+KEEP	4A57000A	subset_abbrev	Ski Racing 2006 - Featuring Hermann Maier	63086	Ski Racing 2006	63086	Ski Racing 2006 - Featuring Hermann Maier	97	2005	Xbox
+KEEP	4B4E0027	subset_abbrev	World Soccer: Winning Eleven 8 International	47354	Winning Eleven 8	47354	World Soccer: Winning Eleven 8 International	67	2004	Xbox
+CHANGE	4B4E07DF	subset_abbrev	Winning Eleven 2007		Winning Eleven: Pro Evolution Soccer 2007	220952	Winning Eleven: Pro Evolution Soccer 2007	118	2006	Xbox 360
+UNVERIFIED	4B4E0807	subset_abbrev	DanceDanceRevolution: Classroom Edition	208998	DanceDanceRevolution					
+UNVERIFIED	4B4E080D	subset_abbrev	Winning Eleven 2010		World Soccer Winning Eleven 2010					
+UNVERIFIED	4B4F0005	subset_abbrev	Sengoku Musou Shoot	61497	Sengoku Musou	6027	Samurai Warriors	42	2004	Xbox
+CHANGE	4B5907DA	subset_abbrev	DarkStar One	2125	DarkStar One: Broken Alliance	20414	DarkStar One: Broken Alliance	120	2008	Xbox 360
+KEEP	4C410014	subset_abbrev	Star Wars: Knights of the Old Republic II - The Sith Lords	118	Star Wars: Knights of the Old Republic II	118	Star Wars: Knights of the Old Republic II - The Sith Lords	97	2004	Xbox
+KEEP	4D53000C	subset_abbrev	Kakuto Chojin: Back Alley Brutal	5880	Kakuto Chojin	5880	Kakuto Chojin: Back Alley Brutal	97	2002	Xbox
+KEEP	4D53003D	subset_abbrev	Sega GT 2002 / Jet Set Radio Future	144128	Sega GT 2002 + JSRF: Jet Set Radio Future	144128	Sega GT 2002 / Jet Set Radio Future	92	2002	Xbox
+KEEP	4D530069	subset_abbrev	Dinosaur Hunting: Ushinawareta Daichi	85950	Dinosaur Hunting	85950	Dinosaur Hunting: Ushinawareta Daichi	97	2003	Xbox
+UNVERIFIED	4D5307D4	subset_abbrev	Every Party	70529	Everyparty (Every Party)					
+CHANGE	4D5307ED	subset_abbrev	Banjo-Kazooie	201644	Banjo-Kazooie: Nuts & Bolts	3008	Banjo-Kazooie: Nuts & Bolts	120	2008	Xbox 360
+UNVERIFIED	4D530819	subset_abbrev	Party Animals	180445	Viva Pinata: Party Animals	7237	Viva Piñata: Party Animals	75	2007	Xbox 360
+KEEP	4D5308AA	subset_abbrev	Banjo-Kazooie: Nuts & Bolts	3008	Banjo-Kazooie: Nuts & Bolts - Demo Disc	3008	Banjo-Kazooie: Nuts & Bolts	72	2008	Xbox 360
+UNVERIFIED	4D5309C5	subset_abbrev	Xbox 360 Triple Pack		Xbox Live Arcade Triple Pack - Limbo / Trials HD / 'Splosion Man					
+UNVERIFIED	4D530A0C	subset_abbrev	Game Demos		Kinect Rush: A Disney Pixar Adventure - Game Demos: Just for Fun!	55072	Rush: A Disney Pixar Adventure	17	2012	Xbox 360
+KEEP	4D530A8C	subset_abbrev	World of Tanks: Modern Armor	296792	World of Tanks: Xbox 360 Edition	296792	World of Tanks: Modern Armor	-1	2014	Xbox 360
+KEEP	4E4D07EA	subset_abbrev	The Idolmaster: Live For You!	7015	THE iDOLM@STER: Live For You! (The Idolmaster: Live for You!)	7015	The Idolmaster: Live For You!	67	2008	Xbox 360
+KEEP	4E4D081B	subset_abbrev	Clash of the Titans: The Videogame	6938	Clash of the Titans	6938	Clash of the Titans: The Videogame	97	2010	Xbox 360
+UNVERIFIED	4E4D0827	subset_abbrev	Body and Brain Connection	25189	Body and Brain Connection A.K.A. Dr. Kawashima's Body and Brain Exercises					
+CHANGE	4F4807D1	subset_abbrev	NASCAR 15: Victory Edition	83881	NASCAR '15	44560	NASCAR '15	137	2015	Xbox 360
+KEEP	504307D4	subset_abbrev	Infernal	7018	Infernal: Hell's Vengeance	7018	Infernal	80	2007	Xbox 360
+KEEP	504807D1	subset_abbrev	Pia Carrot e Youkoso!! 4	92254	Pia Carrot e Youkoso!! 4: Natsu no Koikatsu	92254	Pia Carrot e Youkoso!! 4	97	2012	Xbox 360
+KEEP	534307EA	subset_abbrev	Tomb Raider: Anniversary	1162	Lara Croft Tomb Raider: Anniversary	1162	Tomb Raider: Anniversary	55	2007	Xbox 360
+KEEP	53450010	subset_abbrev	NCAA College Football 2K3	4039	NCAA Football 2K3	4039	NCAA College Football 2K3	72	2002	Xbox
+KEEP	5345002A	subset_abbrev	Worms 3D	1047	Worms 3D: Special Edition	1047	Worms 3D	80	2003	Xbox
+CHANGE	534507E0	subset_abbrev	Viking	41184	Viking: Battle for Asgard	7234	Viking: Battle for Asgard	137	2008	Xbox 360
+KEEP	5345081A	subset_abbrev	Vancouver 2010	2709	Vancouver 2010: The Official Videogame of the Winter Olympic Games	2709	Vancouver 2010	97	2010	Xbox 360
+KEEP	53450843	subset_abbrev	London 2012: The Official Video Game	7055	London 2012: The Official Video Game of the Olympic Games	7055	London 2012: The Official Video Game	97	2012	Xbox 360
+UNVERIFIED	535107D5	subset_abbrev	Final Fantasy XI: Seekers of Adoulin	10319	Final Fantasy XI	255775	Final Fantasy XI: Scars of Abyssea	80	2010	Xbox 360
+KEEP	53550001	subset_abbrev	Cupid Bistro!!	72659	Bistro Cupid	72659	Cupid Bistro!!	95	2000	Xbox
+KEEP	53550008	subset_abbrev	Cupid Bistro!! 2	264338	Bistro Cupid 2	264338	Cupid Bistro!! 2	112	2003	Xbox
+UNVERIFIED	535607D7	subset_abbrev	HISTORY Legends of War		History - Legends of War: Patton					
+UNVERIFIED	54410001	subset_abbrev	Kikou Heidan J-Phoenix +	58879	Kikou Heidan J-Phoenix Plus					
+KEEP	54440006	subset_abbrev	High Heat Major League Baseball 2004	24089	High Heat Baseball 2004	24089	High Heat Major League Baseball 2004	72	2003	Xbox
+KEEP	544B0001	subset_abbrev	Magi Death Fight: Mahou Gakuen	58878	Magi Death Fight	58878	Magi Death Fight: Mahou Gakuen	97	2002	Xbox
+KEEP	5451000D	subset_abbrev	WWE Raw 2	6249	WWE Raw 2: Ruthless Agression	6249	WWE Raw 2	97	2003	Xbox
+KEEP	54510088	subset_abbrev	MotoGP: Ultimate Racing Technology 3	73433	MotoGP 3	73433	MotoGP: Ultimate Racing Technology 3	44	2005	Xbox
+KEEP	54510801	subset_abbrev	Cars Mater-National Championship	4748	Cars: Mater-National	4748	Cars Mater-National Championship	97	2007	Xbox 360
+UNVERIFIED	54510839	subset_abbrev	DisneyPixar UP		Up					
+KEEP	5451089C	subset_abbrev	Pictionary: Ultimate Edition (uDraw)	21725	Pictionary: Ultimate Edition	21725	Pictionary: Ultimate Edition (uDraw)	97	2011	Xbox 360
+KEEP	54540011	subset_abbrev	Pure Pinball: American Pinball Reborn	209750	Pure Pinball	209750	Pure Pinball: American Pinball Reborn	97	2004	Xbox
+CHANGE	54540079	subset_abbrev	Midnight Club 3: DUB Edition Remix	22583	Midnight Club 3: DUB Edition	5928	Midnight Club 3: DUB Edition	137	2005	Xbox
+KEEP	545408B9	subset_abbrev	Tales from the Borderlands	6707	Tales from the Borderlands: A Telltale Games Series	6707	Tales from the Borderlands	80	2014	Xbox 360
+KEEP	545A07D1	subset_abbrev	Deathsmiles IIX: Makai no Merry Christmas	80459	DeathSmiles	80459	Deathsmiles IIX: Makai no Merry Christmas	97	2010	Xbox 360
+CHANGE	545A07D2	subset_abbrev	DoDonPachi Resurrection	1676	DoDonPachi Resurrection - Deluxe Edition	22933	DoDonPachi Resurrection: Deluxe Edition	122	2011	Xbox 360
+KEEP	5553000B	subset_abbrev	Largo Winch: Empire Under Threat	3971	Largo Winch	3971	Largo Winch: Empire Under Threat	97	2002	Xbox
+KEEP	5553004C	subset_abbrev	Peter Jackson's King Kong: The Official Game of the Movie	4065	Peter Jackson's King Kong	4065	Peter Jackson's King Kong: The Official Game of the Movie	97	2005	Xbox
+KEEP	555307D3	subset_abbrev	Peter Jackson's King Kong: The Official Game of the Movie	248543	Peter Jackson's King Kong	248543	Peter Jackson's King Kong: The Official Game of the Movie	95	2005	Xbox 360
+CHANGE	555307D6	subset_abbrev	Rainbow Six Vegas		Tom Clancy's Rainbow Six: Vegas	909	Tom Clancy's Rainbow Six: Vegas	87	2006	Xbox 360
+UNVERIFIED	555307F8	subset_abbrev	TMNT	3817	TMNT (Teenage Mutant Ninja Turtles)	19967	Teenage Mutant Ninja Turtles	40	2013	Xbox 360
+KEEP	55530809	subset_abbrev	CSI: Hard Evidence	4782	CSI: Crime Scene Investigation: Hard Evidence	4782	CSI: Hard Evidence	48	2007	Xbox 360
+UNVERIFIED	5553083F	subset_abbrev	CSI: Deadly Intent	4780	CSI: Crime Scene Investigation: Deadly Intent	4782	CSI: Hard Evidence	26	2007	Xbox 360
+UNVERIFIED	55530849	subset_abbrev	CSI: Fatal Conspiracy	4781	CSI: Crime Scene Investigation: Fatal Conspiracy	4782	CSI: Hard Evidence	25	2007	Xbox 360
+CHANGE	55530871	subset_abbrev	The Adventures of Tintin The Secret of the Unicorn - The Game		The Adventures of Tintin	6473	The Adventures of Tintin: The Game	97	2011	Xbox 360
+KEEP	55530885	subset_abbrev	Hole in the Wall	20119	Hole in the Wall: Deluxe Edition	20119	Hole in the Wall	72	2011	Xbox 360
+KEEP	555308AC	subset_abbrev	Ubisoft Triple Pack	142562	Ubisoft Triple Pack - Beyond Good & Evil HD / From Dust / Outland	142562	Ubisoft Triple Pack	72	2012	Xbox 360
+UNVERIFIED	565107D7	subset_abbrev	Legends of War: Patton	20015	History - Legends of War: Patton					
+KEEP	565507FA	subset_abbrev	Crash: Mind Over Mutant	1191	Crash Bandicoot: Mind over Mutant	1191	Crash: Mind Over Mutant	72	2008	Xbox 360
+UNVERIFIED	57450001	subset_abbrev	Ultimate Beach Soccer	49353	Pro Beach Soccer (Ultimate Beach Soccer (PAL))					
+KEEP	58410821	subset_abbrev	Commanders: Attack of the Genos	20775	Commanders: Attack	20775	Commanders: Attack of the Genos	97	2008	Xbox 360
+CHANGE	58410841	subset_abbrev	3D Ultra Minigolf Adventures	9899	3D Ultra Minigolf	52039	3D Ultra Minigolf Adventures 2	97	2010	Xbox 360
+KEEP	58410844	subset_abbrev	Geon: Emotions	20376	Geon	20376	Geon: Emotions	80	2007	Xbox 360
+KEEP	58410846	subset_abbrev	Alien Hominid 360	314895	Alien Hominid HD	314895	Alien Hominid 360	55	2007	Xbox 360
+UNVERIFIED	58410857	subset_abbrev	War World: Tactical Combat	25985	War World					
+CHANGE	58410862	subset_abbrev	Golden Axe: Beast Rider	7001	Golden Axe	5565	Golden Axe	87	1989	Xbox 360
+UNVERIFIED	58410865	subset_abbrev	Prince of Persia Classic	21797	Prince of Persia					
+KEEP	58410872	subset_abbrev	Every Extend Extra Extreme	21835	E4 (Every Extend Extra Extreme)	21835	Every Extend Extra Extreme	75	2007	Xbox 360
+KEEP	5841088C	subset_abbrev	Feeding Frenzy 2: Shipwreck Showdown	8321	Feeding Frenzy 2	8321	Feeding Frenzy 2: Shipwreck Showdown	80	2006	Xbox 360
+CHANGE	58410896	subset_abbrev	Puzzle Quest: Challenge of the Warlords	2370	Puzzle Quest	8979	Puzzle Quest 2	97	2010	Xbox 360
+KEEP	58410898	subset_abbrev	Military Madness: Nectaris	20505	Military Madness	20505	Military Madness: Nectaris	97	2009	Xbox 360
+KEEP	5841089F	subset_abbrev	SpongeBob SquarePants: Underpants Slam	2775	SpongeBob UnderPants!	2775	SpongeBob SquarePants: Underpants Slam	51	2007	Xbox 360
+KEEP	584108A4	subset_abbrev	Super Street Fighter II Turbo HD Remix	21796	Super Street Fighter 2 Turbo HD	21796	Super Street Fighter II Turbo HD Remix	55	2008	Xbox 360
+KEEP	584108AC	subset_abbrev	Happy Tree Friends: False Alarm	5942	Happy Tree Friends	5942	Happy Tree Friends: False Alarm	97	2008	Xbox 360
+KEEP	584108CB	subset_abbrev	Defense Grid: The Awakening	8190	Defense Grid	8190	Defense Grid: The Awakening	80	2008	Xbox 360
+KEEP	584108FF	subset_abbrev	Geometry Wars: Retro Evolved 2	4887	Geometry Wars Evolved 2	4887	Geometry Wars: Retro Evolved 2	55	2008	Xbox 360
+KEEP	58410900	subset_abbrev	Are You Smarter Than a 5th Grader? Game Time	6521	5th Grader	6521	Are You Smarter Than a 5th Grader? Game Time	67	2009	Xbox 360
+KEEP	58410902	subset_abbrev	The Dishwasher: Dead Samurai	21178	The Dishwasher	21178	The Dishwasher: Dead Samurai	97	2009	Xbox 360
+KEEP	58410908	subset_abbrev	Gel: Set & Match	93921	Gel	93921	Gel: Set & Match	97	2009	Xbox 360
+UNVERIFIED	58410931	subset_abbrev	South Park Let's Go Tower Defense Play!	1260	South Park	1262	South Park: The Stick of Truth	47	2014	Xbox 360
+KEEP	5841096A	subset_abbrev	Hydro Thunder Hurricane	3704	Hydro Thunder	3704	Hydro Thunder Hurricane	97	2010	Xbox 360
+KEEP	58410976	subset_abbrev	Marvel vs. Capcom 2: New Age of Heroes	305168	Marvel vs. Capcom 2	305168	Marvel vs. Capcom 2: New Age of Heroes	95	2009	Xbox 360
+KEEP	58410977	subset_abbrev	Interpol: The Trail of Dr. Chaos	22551	Interpol	22551	Interpol: The Trail of Dr. Chaos	80	2007	Xbox 360
+KEEP	58410982	subset_abbrev	Invincible Tiger: The Legend of Han Tao	15937	Invincible Tiger	15937	Invincible Tiger: The Legend of Han Tao	97	2009	Xbox 360
+KEEP	5841098B	subset_abbrev	Yosumin!	9309	Yosumin! LIVE	9309	Yosumin!	80	2006	Xbox 360
+CHANGE	58410995	subset_abbrev	The Secret of Monkey Island: Special Edition	65	Monkey Island	43036	Monkey Island Special Edition Collection	97	2011	Xbox 360
+KEEP	584109B4	subset_abbrev	Panzer General: Allied Assault	22879	Panzer General	22879	Panzer General: Allied Assault	97	2009	Xbox 360
+KEEP	584109C8	subset_abbrev	Madballs in Babo: Invasion	8385	Madballs Babo:Invasion	8385	Madballs in Babo: Invasion	92	2009	Xbox 360
+KEEP	584109D9	subset_abbrev	The Misadventures of P.B. Winterbottom	13179	Winterbottom	13179	The Misadventures of P.B. Winterbottom	67	2010	Xbox 360
+UNVERIFIED	584109DC	subset_abbrev	Zeno Clash	6360	Zeno Clash UE					
+CHANGE	58410A03	subset_abbrev	Yu-Gi-Oh! 5D's Decade Duels	66774	Yu-Gi-Oh! 5D's Decade Duels Plus	99818	Yu-Gi-Oh! 5D's Decade Duels Plus	120	2013	Xbox 360
+KEEP	58410A07	subset_abbrev	Sonic the Hedgehog 4: Episode I	9473	Sonic The Hedgehog 4	9473	Sonic the Hedgehog 4: Episode I	97	2010	Xbox 360
+KEEP	58410A20	subset_abbrev	Comic Jumper: The Adventures of Captain Smiley	21094	Comic Jumper	21094	Comic Jumper: The Adventures of Captain Smiley	97	2010	Xbox 360
+KEEP	58410A3B	subset_abbrev	3D Ultra Minigolf Adventures 2	52039	3D Ultra MiniGolf 2	52039	3D Ultra Minigolf Adventures 2	72	2010	Xbox 360
+KEEP	58410AA5	subset_abbrev	Strania: The Stella Machina	34342	Strania	34342	Strania: The Stella Machina	97	2011	Xbox 360
+KEEP	58410AF2	subset_abbrev	Bangai-O HD: Missile Fury	91845	Bangai-O HD	91845	Bangai-O HD: Missile Fury	97	2011	Xbox 360
+CHANGE	58410B10	subset_abbrev	Red Bull X-Fighters World Tour	65909	Red Bull X-Fighters	20629	Red Bull X-Fighters	120	2009	Xbox 360
+KEEP	58410B16	subset_abbrev	Street Fighter III: 3rd Strike Online Edition	21724	Street Fighter III: Online Edition	21724	Street Fighter III: 3rd Strike Online Edition	72	2011	Xbox 360
+KEEP	58410B22	subset_abbrev	Alien Rage: Unlimited	30150	Alien Rage	30150	Alien Rage: Unlimited	97	2013	Xbox 360
+KEEP	58410B62	subset_abbrev	Mortal Kombat Arcade Kollection	19832	Mortal Kombat Arcade	19832	Mortal Kombat Arcade Kollection	97	2011	Xbox 360
+KEEP	58410B6C	subset_abbrev	Kung Fu Strike: The Warrior's Rise	9384	Kung Fu Strike	9384	Kung Fu Strike: The Warrior's Rise	97	2012	Xbox 360
+KEEP	58410B8F	subset_abbrev	Voltron: Defender of the Universe	24237	Voltron	24237	Voltron: Defender of the Universe	97	2011	Xbox 360
+KEEP	584111E5	subset_abbrev	The Baconing	2251	DeathSpank: The Baconing	2251	The Baconing	67	2011	Xbox 360
+KEEP	584111F2	subset_abbrev	Sonic the Hedgehog 4: Episode II	9474	SONIC 4 Episode II	9474	Sonic the Hedgehog 4: Episode II	51	2012	Xbox 360
+KEEP	58411213	subset_abbrev	Magic: The Gathering - Duels of the Planeswalkers 2013	1891	Magic 2013	1891	Magic: The Gathering - Duels of the Planeswalkers 2013	43	2012	Xbox 360
+KEEP	58411221	subset_abbrev	Bit.Trip Presents... Runner2: Future Legend of Rhythm Alien	5592	Runner2	5592	Bit.Trip Presents... Runner2: Future Legend of Rhythm Alien	67	2013	Xbox 360
+UNVERIFIED	5841125C	subset_abbrev	Kinect Party	20238	Kinect Party - Base Game					
+KEEP	58411260	subset_abbrev	Red Johnson's Chronicles: One Against All	25177	Red Johnson's Chronicles	25177	Red Johnson's Chronicles: One Against All	97	2012	Xbox 360
+UNVERIFIED	584112A5	subset_abbrev	Brothers: A Tale of Two Sons	1334	Brothers					
+KEEP	584112C8	subset_abbrev	Skydive: Proximity Flight	52819	Skydive	52819	Skydive: Proximity Flight	97	2013	Xbox 360
+KEEP	584113C4	subset_abbrev	Orc Attack: Flatulent Rebellion	7044	Orc Attack	7044	Orc Attack: Flatulent Rebellion	97	2013	Xbox 360
+UNVERIFIED	584113ED	subset_abbrev	A.R.E.S.: Extinction Agenda	6282	A.R.E.S.					
+KEEP	58411403	subset_abbrev	Marlow Briggs and the Mask of Death	8006	Marlow Briggs	8006	Marlow Briggs and the Mask of Death	97	2013	Xbox 360
+KEEP	58411411	subset_abbrev	SoulCalibur II HD Online	20970	Soulcalibur II HD	20970	SoulCalibur II HD Online	97	2013	Xbox 360
+KEEP	5841141F	subset_abbrev	Magic: The Gathering - Duels of the Planeswalkers 2015	18218	Magic 2015	18218	Magic: The Gathering - Duels of the Planeswalkers 2015	43	2014	Xbox 360
+KEEP	58411428	subset_abbrev	Valiant Hearts: The Great War	7327	Valiant Hearts	7327	Valiant Hearts: The Great War	97	2014	Xbox 360
+KEEP	5841143D	subset_abbrev	Tales from Space: Mutant Blobs Attack	5893	Mutant Blobs Attack	5893	Tales from Space: Mutant Blobs Attack	50	2012	Xbox 360
+KEEP	5841143E	subset_abbrev	Guncraft	10382	Guncraft: Blocked and Loaded	10382	Guncraft	80	2013	Xbox 360
+KEEP	58411441	subset_abbrev	Batman Arkham Origins: Blackgate - Deluxe Edition	21066	Blackgate Deluxe Edition	21066	Batman Arkham Origins: Blackgate - Deluxe Edition	67	2014	Xbox 360
+KEEP	58411443	subset_abbrev	Might & Magic: Duel of Champions - Forgotten Wars	52586	Forgotten Wars	52586	Might & Magic: Duel of Champions - Forgotten Wars	67	2014	Xbox 360
+KEEP	58411451	subset_abbrev	Chivalry: Medieval Warfare	2358	Chivalry	2358	Chivalry: Medieval Warfare	80	2012	Xbox 360
+KEEP	5841147C	subset_abbrev	Life Is Strange: Episode 1 - Chrysalis	93914	Life Is Strange Episode 1	93914	Life Is Strange: Episode 1 - Chrysalis	97	2015	Xbox 360
+KEEP	5848081B	subset_abbrev	Kinect Fun Labs: Air Band	329731	Air Band	329731	Kinect Fun Labs: Air Band	67	2011	Xbox 360
+KEEP	5848081D	subset_abbrev	Kinect Fun Labs: Mutation Station	329732	Mutation Station	329732	Kinect Fun Labs: Mutation Station	67	2011	Xbox 360
+KEEP	5848081E	subset_abbrev	Kinect Fun Labs: Musical Feet	20217	Musical Feet	20217	Kinect Fun Labs: Musical Feet	67	2011	Xbox 360
+KEEP	5848081F	subset_abbrev	Kinect Fun Labs: Junk Fu	179598	Junk Fu	179598	Kinect Fun Labs: Junk Fu	67	2012	Xbox 360
+UNVERIFIED	58480831	subset_abbrev	Kinect Fun Labs: I Am Super!	329734	I Am Super!					
+KEEP	58480835	subset_abbrev	Kinect Fun Labs: Kinect Rush Snapshot	329735	Kinect Rush: Snapshot	329735	Kinect Fun Labs: Kinect Rush Snapshot	67	2012	Xbox 360
+KEEP	58480836	subset_abbrev	Kinect Fun Labs: Mars Rover Landing	106173	Mars Rover Landing	106173	Kinect Fun Labs: Mars Rover Landing	67	2012	Xbox 360
+UNVERIFIED	585509C1	subset_abbrev	Warr: Global Domination	97561	WARR					
+UNVERIFIED	58550A0D	subset_abbrev	The Book of Biblets: Part 1 - In the Beginning	65126	The Book of Biblets - Part 1					
+UNVERIFIED	58550A4D	subset_abbrev	Dot to Dot: Connect the Dots	97186	Dot.					
+UNVERIFIED	58550A93	subset_abbrev	Space Command Battleship	262071	Space Command					
+UNVERIFIED	58550AA1	subset_abbrev	Fighter Mission: Air Superiority	65369	Fighter Mission					
+KEEP	58550ACD	subset_abbrev	20 Games to Play With Your Mates	98877	20 Games	98877	20 Games to Play With Your Mates	72	2012	Xbox 360
+UNVERIFIED	58550AE1	subset_abbrev	Red Invasion: Tower Defense Blitzkrieg	64563	Red Invasion: Tower Defense					
+UNVERIFIED	58550AFC	subset_abbrev	Cylinder Battle	176730	Cylinder					
+KEEP	58550B96	subset_abbrev	Ping Pong	86218	PING	86218	Ping Pong	70	2013	Xbox 360
+UNVERIFIED	58550BCA	subset_abbrev	Volley Pals	223228	Volley					
+KEEP	594F07D1	subset_abbrev	Yoostar 2: In the Movies	20164	Yoostar 2	20164	Yoostar 2: In the Movies	97	2011	Xbox 360

@@ -4,7 +4,7 @@
     <string name="nav_catalog">Library</string>
     <string name="nav_consoles">Consoles</string>
     <string name="nav_settings">Settings</string>
-    <string name="cd_console_hero">Modded Xbox 360 LAN Monitor illustration</string>
+    <string name="cd_console_hero">Xbox console illustration</string>
     <string name="cd_game_cover">Game cover artwork</string>
     <string name="cd_refresh_now">Refresh console status</string>
     <string name="cd_setup_guide">Open console setup guide</string>

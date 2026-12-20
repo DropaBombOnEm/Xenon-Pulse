@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +66,7 @@ import com.example.data.discord.DiscordNative
 import com.example.data.discord.DiscordPresence
 import com.example.model.ProtocolMode
 import com.example.service.MonitorService
+import com.example.data.ConsoleMatcher
 import com.example.ui.components.ConsoleEditorDialog
 import com.example.ui.components.LanScanDialog
 import com.example.ui.components.SetupGuideBottomSheet
@@ -72,7 +74,15 @@ import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.ConsolesScreen
 import com.example.ui.screens.MonitorScreen
 import com.example.ui.screens.SettingsScreen
+import androidx.compose.runtime.SideEffect
+import com.example.data.local.AppPreferences
+import com.example.ui.theme.NavItemSpec
+import com.example.ui.theme.LocalXenonStyle
+import com.example.ui.theme.StyledBackground
+import com.example.ui.theme.StyledBottomNav
+import com.example.ui.theme.ThemeStyle
 import com.example.ui.theme.XenonPulseTheme
+import com.example.ui.theme.XenonStyles
 import com.example.ui.viewmodel.CatalogViewModel
 import com.example.ui.viewmodel.ConsolesViewModel
 import com.example.ui.viewmodel.MonitorViewModel
@@ -124,6 +134,39 @@ private val NAV_TABS =
 
 class MainActivity : ComponentActivity() {
 
+  private val controllerHub get() = (application as XenonPulseApp).container.controllerHub
+
+  // Physical gamepads are only consumed while the controller screen is open; otherwise the keys
+  // keep their normal navigation behaviour.
+  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+      controllerHub.onKeyEvent(event) || super.dispatchKeyEvent(event)
+
+  override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =
+      controllerHub.onMotionEvent(event) || super.dispatchGenericMotionEvent(event)
+
+  private val inputListener =
+      object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = controllerHub.refreshDevices()
+        override fun onInputDeviceChanged(deviceId: Int) = controllerHub.refreshDevices()
+        override fun onInputDeviceRemoved(deviceId: Int) {
+          controllerHub.onDeviceRemoved(deviceId)
+          controllerHub.refreshDevices()
+        }
+      }
+
+  override fun onStart() {
+    super.onStart()
+    getSystemService(android.hardware.input.InputManager::class.java)
+        ?.registerInputDeviceListener(inputListener, null)
+    controllerHub.refreshDevices()
+  }
+
+  override fun onStop() {
+    getSystemService(android.hardware.input.InputManager::class.java)
+        ?.unregisterInputDeviceListener(inputListener)
+    super.onStop()
+  }
+
   private val notificationPermission =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -143,8 +186,27 @@ class MainActivity : ComponentActivity() {
     // The Discord Social SDK takes its engine context from an Activity.
     DiscordPresence.attach(this)
     setContent {
-      XenonPulseTheme {
-        XenonPulseRoot(container = container)
+      val prefs by
+          container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(
+              initialValue = AppPreferences(
+                  themeStyle = container.preferencesStore.cachedThemeStyle(),
+                  x360Dark = container.preferencesStore.cachedX360Dark(),
+                  topDock = container.preferencesStore.cachedTopDock(),
+              )
+          )
+      val themeStyle = ThemeStyle.fromName(prefs.themeStyle)
+      // Light themes need dark status/navigation icons or they vanish into the background.
+      val isLight = XenonStyles.forTheme(themeStyle, prefs.x360Dark).isLight
+      SideEffect {
+        val bars =
+            if (isLight) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+      }
+      XenonPulseTheme(themeStyle, prefs.x360Dark, prefs.topDock) {
+        StyledBackground {
+          XenonPulseRoot(container = container)
+        }
       }
     }
   }
@@ -222,6 +284,7 @@ fun XenonPulseRoot(container: AppContainer) {
   var showSetupGuide by remember { mutableStateOf(false) }
   var showLanScanDialog by remember { mutableStateOf(false) }
   var showQuickAddConsole by remember { mutableStateOf(false) }
+  var showController by remember { mutableStateOf(false) }
 
   fun navigateToTab(route: String) {
     navController.navigate(route) {
@@ -231,17 +294,34 @@ fun XenonPulseRoot(container: AppContainer) {
     }
   }
 
+  val xenonStyle = LocalXenonStyle.current
+  val navItems =
+      NAV_TABS.map { tab ->
+        NavItemSpec(
+            route = tab.route,
+            label = stringResource(id = tab.labelRes),
+            selectedIcon = tab.selectedIcon,
+            unselectedIcon = tab.unselectedIcon,
+            testTag = tab.testTag,
+        )
+      }
+  val selectedRoute = NAV_TABS.firstOrNull { tab ->
+    currentDestination?.hierarchy?.any { it.route == tab.route } == true
+  }?.route
+
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useNavigationRail = maxWidth >= 720.dp
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
+         Column {
           CenterAlignedTopAppBar(
               title = {
+                val appName = stringResource(id = R.string.app_name)
                 Text(
-                    text = stringResource(id = R.string.app_name),
+                    text = if (xenonStyle.uppercaseTitles) appName.uppercase() else appName,
                     style = MaterialTheme.typography.titleLarge,
                 )
               },
@@ -262,30 +342,14 @@ fun XenonPulseRoot(container: AppContainer) {
                       titleContentColor = MaterialTheme.colorScheme.onBackground,
                   ),
           )
+          if (xenonStyle.topDock && !useNavigationRail) {
+            StyledBottomNav(navItems, selectedRoute, ::navigateToTab)
+          }
+         }
         },
         bottomBar = {
-          if (!useNavigationRail) {
-            NavigationBar(
-                windowInsets = WindowInsets.navigationBars,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-              NAV_TABS.forEach { tab ->
-                val selected =
-                    currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { navigateToTab(tab.route) },
-                    icon = {
-                      Icon(
-                          imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                          contentDescription = stringResource(id = tab.labelRes),
-                      )
-                    },
-                    label = { Text(stringResource(id = tab.labelRes)) },
-                    modifier = Modifier.testTag(tab.testTag),
-                )
-              }
-            }
+          if (!useNavigationRail && !xenonStyle.topDock) {
+            StyledBottomNav(navItems, selectedRoute, ::navigateToTab)
           }
         },
     ) { innerPadding ->
@@ -319,7 +383,9 @@ fun XenonPulseRoot(container: AppContainer) {
             modifier = Modifier.weight(1f).fillMaxSize(),
         ) {
           composable(ROUTE_MONITOR) {
+            val discordSettingsForPreview by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
             MonitorScreen(
+                discordSettings = discordSettingsForPreview,
                 activeConsole = monitorState.activeConsole,
                 savedConsoles = monitorState.savedConsoles,
                 connectionStatus = monitorState.connectionStatus,
@@ -331,6 +397,11 @@ fun XenonPulseRoot(container: AppContainer) {
                 onRefreshNow = monitorViewModel::refreshNow,
                 onToggleLivePolling = monitorViewModel::toggleLivePolling,
                 onDismissError = monitorViewModel::dismissConnectionError,
+                onFindConsole = monitorViewModel::findConsoleAgain,
+                notice = monitorState.notice,
+                isSearching = monitorState.isSearchingForConsole,
+                onClearNotice = monitorViewModel::clearNotice,
+                onOpenController = { showController = true },
                 onSelectConsole = monitorViewModel::selectConsole,
                 onOpenLanScan = {
                   showLanScanDialog = true
@@ -371,7 +442,6 @@ fun XenonPulseRoot(container: AppContainer) {
                 onCloseGameDetail = catalogViewModel::closeGameDetail,
                 enrichProgress = enrichProgress,
                 onIndexConsole = catalogViewModel::indexConsole,
-                onFixNames = catalogViewModel::fixNames,
                 onRetryUnresolved = catalogViewModel::retryUnresolved,
             )
           }
@@ -388,8 +458,9 @@ fun XenonPulseRoot(container: AppContainer) {
                 diagnosticResult = diagnosticResult,
                 isDiagnosing = isDiagnosing,
                 onSelectConsole = consolesViewModel::selectActiveConsole,
-                onSaveConsole = { id, name, ip, xPort, aPort, user, pass, mode ->
-                  consolesViewModel.saveConsole(id, name, ip, xPort, aPort, user, pass, mode)
+                onSaveConsole = { id, name, ip, xPort, aPort, user, pass, mode, macs ->
+                  consolesViewModel.saveConsole(
+                      id, name, ip, xPort, aPort, user, pass, mode, manualMacs = macs)
                 },
                 onDeleteConsole = consolesViewModel::deleteConsole,
                 onRunDiagnostics = consolesViewModel::runDiagnostics,
@@ -406,16 +477,42 @@ fun XenonPulseRoot(container: AppContainer) {
           composable(ROUTE_SETTINGS) {
             val discordSettings by consolesViewModel.discordSettings.collectAsStateWithLifecycle()
             val discordStatus by DiscordNative.status.collectAsStateWithLifecycle()
+            val preferences by consolesViewModel.preferences.collectAsStateWithLifecycle()
 
             SettingsScreen(
                 discordSettings = discordSettings,
                 discordStatus = discordStatus,
                 onUpdateDiscord = consolesViewModel::updateDiscord,
+                themeStyle = ThemeStyle.fromName(preferences.themeStyle),
+                onSelectTheme = { consolesViewModel.setThemeStyle(it.name) },
+                x360Dark = preferences.x360Dark,
+                onX360Dark = consolesViewModel::setX360Dark,
+                topDock = preferences.topDock,
+                onTopDock = consolesViewModel::setTopDock,
             )
           }
         }
       }
     }
+  }
+
+  val controllerConsole = monitorState.activeConsole
+  if (showController && controllerConsole != null) {
+    // Landscape while the pad is up; restored on close.
+    val activity = LocalContext.current as? android.app.Activity
+    androidx.compose.runtime.DisposableEffect(Unit) {
+      val previous = activity?.requestedOrientation
+      activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      onDispose {
+        activity?.requestedOrientation = previous ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+      }
+    }
+    com.example.ui.screens.ControllerScreen(
+        hub = container.controllerHub,
+        consoleName = controllerConsole.name,
+        consoleIp = controllerConsole.ipAddress,
+        onClose = { showController = false },
+    )
   }
 
   if (showSetupGuide) {
@@ -428,10 +525,9 @@ fun XenonPulseRoot(container: AppContainer) {
         onStartScan = { consolesViewModel.startLanScan() },
         onSelectConsole = { discovered ->
           // Re-adding a console from a scan must not overwrite the protocol the user chose for it.
-          val existing =
-              consolesViewModel.consoles.value.firstOrNull {
-                it.ipAddress == discovered.ipAddress
-              }
+          // Match by MAC / console name first so a console that moved to a new IP updates its own
+          // profile instead of becoming a duplicate; IP is only the last-resort key.
+          val existing = ConsoleMatcher.find(consolesViewModel.consoles.value, discovered)
           val mode =
               existing?.resolvedProtocolMode()
                   ?: when {
@@ -450,6 +546,7 @@ fun XenonPulseRoot(container: AppContainer) {
               protocolMode = mode,
               setActive = true,
               discoveredMacs = discovered.macAddresses,
+              discoveredIdentity = discovered.identityKey,
           )
           showLanScanDialog = false
           consolesViewModel.clearLanScan()
@@ -463,8 +560,8 @@ fun XenonPulseRoot(container: AppContainer) {
 
   if (showQuickAddConsole) {
     ConsoleEditorDialog(
-        onSave = { name, ip, xPort, aPort, user, pass, mode ->
-          monitorViewModel.saveQuickConsole(name, ip, xPort, aPort, user, pass, mode)
+        onSave = { name, ip, xPort, aPort, user, pass, mode, macs ->
+          monitorViewModel.saveQuickConsole(name, ip, xPort, aPort, user, pass, mode, macs)
           showQuickAddConsole = false
         },
         onDismiss = { showQuickAddConsole = false },

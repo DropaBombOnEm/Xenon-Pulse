@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.xenonShape
 import com.example.data.GameTitleNormalizer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -7,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +34,8 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DiscFull
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Pause
@@ -61,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,10 +79,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.local.DiscordCardText
+import com.example.data.local.DiscordImageMode
+import com.example.data.local.DiscordSettings
 import com.example.data.isHostTitleId
 import com.example.data.local.ConsoleProfileEntity
 import com.example.data.local.GameMetadataEntity
@@ -106,12 +118,18 @@ fun MonitorScreen(
     onToggleLivePolling: () -> Unit,
     connectionErrorDismissed: Boolean,
     onDismissError: () -> Unit,
+    onFindConsole: () -> Unit,
+    notice: String?,
+    isSearching: Boolean,
+    onClearNotice: () -> Unit,
+    onOpenController: () -> Unit,
     onSelectConsole: (Long) -> Unit,
     onOpenLanScan: () -> Unit,
     onOpenAddConsole: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     onNavigateToCatalog: () -> Unit,
     modifier: Modifier = Modifier,
+    discordSettings: DiscordSettings = DiscordSettings(),
 ) {
   BoxWithConstraints(
       modifier = modifier.fillMaxSize(),
@@ -149,9 +167,31 @@ fun MonitorScreen(
             gamerscore = pollResult?.telemetry?.gamerscore,
         )
 
+        OutlinedButton(
+            onClick = onOpenController,
+            modifier = Modifier.fillMaxWidth().testTag("open_controller_button"),
+        ) {
+          Text("Open controller")
+        }
+
+        if (notice != null) {
+          LaunchedEffect(notice) {
+            kotlinx.coroutines.delay(8_000)
+            onClearNotice()
+          }
+          Text(
+              text = notice,
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.testTag("monitor_notice"),
+          )
+        }
+
         if (connectionStatus is ConnectionStatus.Error && !connectionErrorDismissed) {
           ConnectionErrorCard(
               error = connectionStatus,
+              isSearching = isSearching,
+              onFindConsole = onFindConsole,
               onRetry = onRefreshNow,
               onOpenSetupGuide = onOpenSetupGuide,
               onDismiss = onDismissError,
@@ -173,6 +213,9 @@ fun MonitorScreen(
                     poll = pollResult,
                     game = resolvedGame,
                 )
+                if (discordSettings.isConfigured) {
+                  DiscordPreviewCard(poll = pollResult, game = resolvedGame, settings = discordSettings)
+                }
               }
               Column(
                   modifier = Modifier.weight(1f),
@@ -187,6 +230,9 @@ fun MonitorScreen(
                 poll = pollResult,
                 game = resolvedGame,
             )
+            if (discordSettings.isConfigured) {
+              DiscordPreviewCard(poll = pollResult, game = resolvedGame, settings = discordSettings)
+            }
             GameCapabilitiesAndMetadataCard(poll = pollResult, game = resolvedGame)
             RuntimeAndTelemetryCard(poll = pollResult, telemetry = pollResult.telemetry)
           }
@@ -263,11 +309,11 @@ private fun DisconnectedOnboardingView(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-              text = "Modded Xbox 360 LAN Monitor",
+              text = "Your console, live.",
               style = MaterialTheme.typography.headlineSmall,
           )
           Text(
-              text = "Live Xbox 360 & Backwards-Compatible OG Xbox Game Inspector",
+              text = "Real-time status and game activity from your Xbox 360, including backwards-compatible Xbox titles.",
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -280,7 +326,7 @@ private fun DisconnectedOnboardingView(
       ) {
         Text(
             text =
-                "Connect over Wi-Fi/LAN to a console running DashLaunch xbdm.xex (Port 730) or Aurora Nova (Port 9999).",
+                "Connect over your home network to a console running DashLaunch (xbdm, port 730) or Aurora (port 9999).",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -299,13 +345,13 @@ private fun DisconnectedOnboardingView(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Scan LAN")
+            Text("Find consoles")
           }
           FilledTonalButton(
               onClick = onOpenAddConsole,
               modifier = Modifier.weight(1f).height(48.dp).testTag("onboarding_add_ip_button"),
           ) {
-            Text("Enter IP")
+            Text("Add manually")
           }
         }
 
@@ -319,7 +365,7 @@ private fun DisconnectedOnboardingView(
               modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Console Setup & Requirements Guide")
+          Text("Setup guide")
         }
       }
     }
@@ -497,6 +543,8 @@ private fun ActiveConsoleHeaderCard(
 @Composable
 private fun ConnectionErrorCard(
     error: ConnectionStatus.Error,
+    isSearching: Boolean,
+    onFindConsole: () -> Unit,
     onRetry: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     onDismiss: () -> Unit,
@@ -519,9 +567,23 @@ private fun ConnectionErrorCard(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      @OptIn(ExperimentalLayoutApi::class)
+      FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
         Button(onClick = onRetry, modifier = Modifier.testTag("retry_connection_button")) {
           Text("Retry")
+        }
+        OutlinedButton(
+            onClick = onFindConsole,
+            enabled = !isSearching,
+            modifier = Modifier.testTag("find_console_button"),
+        ) {
+          Text(
+              if (isSearching) "Searching…" else "Find console",
+              color = MaterialTheme.colorScheme.onErrorContainer,
+          )
         }
         OutlinedButton(
             onClick = onOpenSetupGuide,
@@ -539,6 +601,10 @@ private fun ConnectionErrorCard(
     }
   }
 }
+
+/** "Currently Playing:" for games, "Currently On:" for the dashboard, homebrew and unrecognised apps. */
+internal fun nowLabel(platform: GamePlatform, isXeFuActive: Boolean): String =
+    if (isXeFuActive || platform.isIgdbEligible) "Currently Playing:" else "Currently On:"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -567,7 +633,7 @@ private fun GameHeroCard(
             modifier =
                 Modifier.width(104.dp)
                     .aspectRatio(0.72f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(xenonShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
@@ -587,6 +653,12 @@ private fun GameHeroCard(
         ) {
           PlatformBadge(platform = platform, isXeFuActive = poll.isXeFuActive)
           Text(
+              text = nowLabel(platform, poll.isXeFuActive),
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.testTag("active_game_label"),
+          )
+          Text(
               text = displayTitle,
               style = MaterialTheme.typography.headlineSmall,
               maxLines = 3,
@@ -599,7 +671,7 @@ private fun GameHeroCard(
           ) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(6.dp),
+                shape = xenonShape(6.dp),
             ) {
               Text(
                   text = "TID: ${poll.titleId}",
@@ -610,7 +682,7 @@ private fun GameHeroCard(
             if (!poll.mediaId.isNullOrBlank()) {
               Surface(
                   color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                  shape = RoundedCornerShape(6.dp),
+                  shape = xenonShape(6.dp),
               ) {
                 Text(
                     text = "MID: ${poll.mediaId}",
@@ -623,6 +695,246 @@ private fun GameHeroCard(
         }
       }
 
+    }
+  }
+}
+
+private fun formatElapsed(totalSeconds: Long): String {
+  val s = totalSeconds.coerceAtLeast(0)
+  val h = s / 3600
+  val m = (s % 3600) / 60
+  val sec = s % 60
+  return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+}
+
+/**
+ * Approximation of the Discord "Playing" card that [com.example.data.discord.DiscordPresence]
+ * publishes for the current game, built from the same settings and templates. The timer restarts
+ * when the title changes; Discord's own timer is anchored to when presence started.
+ */
+@Composable
+private fun DiscordPreviewCard(
+    poll: ConsolePollResult,
+    game: GameMetadataEntity?,
+    settings: DiscordSettings,
+) {
+  val platform = game?.resolvedPlatform() ?: if (poll.isXeFuActive) GamePlatform.OG_XBOX else GamePlatform.UNKNOWN
+  val title =
+      game?.title
+          ?: poll.auroraReportedName?.let { GameTitleNormalizer.stripDiscSuffix(it) }
+          ?: if (poll.isXeFuActive) "Original Xbox Title (XeFu)" else "Title ${poll.titleId}"
+  val titleId = game?.titleId ?: poll.titleId
+  val platformLabel =
+      if (poll.isXeFuActive && platform == GamePlatform.OG_XBOX) "OG Xbox (via backwards compatibility)"
+      else platform.badgeLabel
+  val values =
+      mapOf(
+          "game" to title,
+          "platform" to platformLabel,
+          "gamertag" to poll.telemetry?.gamertag.orEmpty(),
+          "gamerscore" to poll.telemetry?.gamerscore?.toString().orEmpty(),
+      )
+  val name = DiscordCardText.render(settings.nameTemplate, values)
+  val details = DiscordCardText.render(settings.detailsTemplate, values)
+  val state = DiscordCardText.render(settings.stateTemplate, values)
+
+  val timerKey = if (settings.resetTimerOnChange) poll.titleId else ""
+  var elapsedSeconds by remember(timerKey) { mutableStateOf(0L) }
+  if (settings.showTimer) {
+    LaunchedEffect(timerKey) {
+      val start = System.currentTimeMillis()
+      while (true) {
+        elapsedSeconds = (System.currentTimeMillis() - start) / 1000
+        kotlinx.coroutines.delay(1_000)
+      }
+    }
+  }
+
+  val iconUrl = DiscordCardText.oneToOneIconUrl(titleId, platform)
+  val customUrl = settings.customImageUrl.trim().takeIf { it.startsWith("https://") }
+  val discordBg = Color(0xFF111214)
+  val discordText = Color(0xFFF2F3F5)
+  val discordMuted = Color(0xFFB5BAC1)
+  val discordGreen = Color(0xFF23A55A)
+
+  @Composable
+  fun Art(kind: String, modifier: Modifier) {
+    when (kind) {
+      "box" ->
+          GameCover(
+              boxartUrl = game?.boxartUrl,
+              platform = platform,
+              sourceTag = game?.sourceTag.orEmpty(),
+              iconSize = 28.dp,
+              isXeFuActive = poll.isXeFuActive,
+              titleId = game?.titleId,
+          )
+      "icon" ->
+          AsyncImage(
+              model = iconUrl ?: DiscordCardText.FALLBACK_ARTWORK_URL,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = modifier.fillMaxSize(),
+              placeholder = painterResource(id = R.drawable.ic_xbox_logo),
+              error = painterResource(id = R.drawable.ic_xbox_logo),
+              fallback = painterResource(id = R.drawable.ic_xbox_logo),
+          )
+      "sphere" ->
+          AsyncImage(
+              model = DiscordCardText.FALLBACK_ARTWORK_URL,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = modifier.fillMaxSize(),
+              placeholder = painterResource(id = R.drawable.ic_xbox_logo),
+              error = painterResource(id = R.drawable.ic_xbox_logo),
+              fallback = painterResource(id = R.drawable.ic_xbox_logo),
+          )
+      "custom" ->
+          AsyncImage(
+              model = customUrl,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = modifier.fillMaxSize(),
+          )
+    }
+  }
+
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val hasBox =
+      !game?.boxartUrl.isNullOrBlank() && !game?.boxartUrl.equals("null", ignoreCase = true) ||
+          com.example.data.CoverStore.localCoverUri(context, game?.titleId) != null
+  val (rawLarge, rawSmall) =
+      when (settings.imageMode) {
+        DiscordImageMode.BOX_ART_LARGE_ICON_SMALL -> "box" to "icon"
+        DiscordImageMode.ICON_LARGE_BOX_ART_SMALL -> "icon" to "box"
+        DiscordImageMode.BOX_ART_ONLY -> "box" to null
+        DiscordImageMode.ICON_ONLY -> "icon" to null
+        DiscordImageMode.CUSTOM -> (if (customUrl != null) "custom" else "box") to null
+        DiscordImageMode.NONE -> null to null
+      }
+  // Mirror the real card: a slot with no artwork of its own shows the generic sphere, and the
+  // small slot is dropped when it would repeat the large image.
+  val largeKind =
+      when {
+        rawLarge == "box" && !hasBox -> "sphere"
+        rawLarge == "icon" && iconUrl == null -> "sphere"
+        else -> rawLarge
+      }
+  val smallKind =
+      when {
+        rawSmall == "box" && !hasBox -> null
+        rawSmall == "icon" && iconUrl == null -> if (largeKind == "sphere") null else "sphere"
+        else -> rawSmall
+      }
+
+  var expanded by remember { mutableStateOf(true) }
+  val buttons = buildList {
+    if (settings.button1Enabled && platform.isIgdbEligible) add(DiscordCardText.GAME_INFO_BUTTON_LABEL)
+    if (settings.button2Enabled) add(DiscordCardText.GITHUB_BUTTON_LABEL)
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("discord_preview")) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { expanded = !expanded }
+                .testTag("discord_preview_toggle"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+          text = if (expanded) "Discord Presence Preview" else "Discord Presence Active",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.weight(1f),
+      )
+      Icon(
+          imageVector =
+              if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+          contentDescription = if (expanded) "Hide preview" else "Show preview",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (expanded) Surface(
+        color = discordBg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color(0xFF2E2F34)),
+    ) {
+      Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+            text = "Playing ${name.ifBlank { "Xenon Pulse" }}",
+            color = discordText,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (largeKind != null) {
+            Box(modifier = Modifier.size(72.dp)) {
+              Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2B2D31))) {
+                Art(largeKind, Modifier)
+              }
+              if (smallKind != null) {
+                Box(
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .size(26.dp)
+                            .background(discordBg, CircleShape)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2B2D31))
+                ) {
+                  Art(smallKind, Modifier)
+                }
+              }
+            }
+          }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (details.isNotBlank()) {
+              Text(details, color = discordText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (state.isNotBlank()) {
+              Text(state, color = discordMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (settings.showTimer) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.PlayArrow,
+                    contentDescription = null,
+                    tint = discordGreen,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "${formatElapsed(elapsedSeconds)} elapsed",
+                    color = discordGreen,
+                    fontSize = 13.sp,
+                    fontFamily = MonoFontFamily,
+                )
+              }
+            }
+          }
+        }
+        buttons.forEach { label ->
+          Surface(
+              color = Color(0xFF4E5058),
+              shape = RoundedCornerShape(4.dp),
+              modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+                text = label,
+                color = discordText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -781,7 +1093,7 @@ private fun RuntimeAndTelemetryCard(
       if (!executablePath.isNullOrBlank()) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(10.dp),
+            shape = xenonShape(10.dp),
         ) {
           Column(
               modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -858,7 +1170,7 @@ private fun RuntimeAndTelemetryCard(
             }
             LinearProgressIndicator(
                 progress = { ratio.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier.fillMaxWidth().clip(xenonShape(4.dp)),
             )
           }
         }
