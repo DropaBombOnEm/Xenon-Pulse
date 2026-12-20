@@ -198,7 +198,9 @@ fun MonitorScreen(
           )
         }
 
-        if (pollResult != null) {
+        // A console that has stopped answering must not keep advertising its last game.
+        val showPoll = pollResult != null && connectionStatus !is ConnectionStatus.Error
+        if (pollResult != null && showPoll) {
           if (isWideLayout) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

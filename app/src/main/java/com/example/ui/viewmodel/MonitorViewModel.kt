@@ -32,6 +32,8 @@ private const val POLL_TIMEOUT_MS = 8_000L
 /** Catalogue lookups/presence run after the status is published; they may never freeze the loop. */
 private const val ENRICH_TIMEOUT_MS = 10_000L
 private const val FAILURE_TOLERANCE = 2
+/** After this long without a successful poll the Discord card is cleared. */
+private const val UNREACHABLE_PRESENCE_CLEAR_MS = 60_000L
 /** Restarts of the polling loop must not poll again sooner than this. */
 private const val MIN_POLL_GAP_MS = 2_000L
 /** Retry schedule for hunting a moved console: quick at first, then settling at two minutes. */
@@ -93,6 +95,8 @@ class MonitorViewModel(
   private var currentTarget: PollTarget? = null
   private var currentPollInterval: Int = 8
   private var consecutiveFailures: Int = 0
+  /** When polls started failing (0 while the console answers); drives clearing the Discord card. */
+  private var unreachableSinceMs = 0L
   private var relocateAttempt = 0
   private var nextRelocateAtMs = 0L
   private var lastMarkedMs = 0L
@@ -168,11 +172,15 @@ class MonitorViewModel(
           connectionStatus.value = ConnectionStatus.Disconnected
           pollResult.value = null
           resolvedGame.value = null
+          unreachableSinceMs = 0L
+          DiscordPresence.onIdle()
         } else if (liveEnabled &&
             (currentTarget != active.pollTarget() || pollingJob?.isActive != true)) {
           startPollingLoop(active)
         } else if (!liveEnabled) {
           pollingJob?.cancel()
+          unreachableSinceMs = 0L
+          DiscordPresence.onIdle()
         }
       }
     }
@@ -248,6 +256,7 @@ class MonitorViewModel(
         onSuccess = { poll ->
           val recovered = consecutiveFailures > 0
           consecutiveFailures = 0
+          unreachableSinceMs = 0L
           relocateAttempt = 0
           errorDismissed.value = false
           connectionStatus.value = ConnectionStatus.Connected(poll.activeProtocolLabel)
@@ -295,6 +304,10 @@ class MonitorViewModel(
 
   private fun handleFailure(console: ConsoleProfileEntity, message: String?) {
     consecutiveFailures++
+    val now = System.currentTimeMillis()
+    if (unreachableSinceMs == 0L) unreachableSinceMs = now
+    // The console has been gone for a minute: stop advertising a game that is no longer running.
+    if (now - unreachableSinceMs >= UNREACHABLE_PRESENCE_CLEAR_MS) DiscordPresence.onIdle()
     connectionStatus.value =
         if (consecutiveFailures < FAILURE_TOLERANCE) {
           // xbdm.xex occasionally refuses a single poll; keep the last known game visible.
@@ -379,6 +392,8 @@ class MonitorViewModel(
       errorDismissed.value = false
       pollResult.value = null
       resolvedGame.value = null
+      unreachableSinceMs = 0L
+      DiscordPresence.onIdle()
       connectionStatus.value = ConnectionStatus.Connecting
     }
   }

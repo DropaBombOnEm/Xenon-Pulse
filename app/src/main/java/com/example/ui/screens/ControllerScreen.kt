@@ -20,7 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.example.input.ControlOverride
 import com.example.input.ControllerHub
+import com.example.input.ControllerPreset
 import com.example.input.ControllerLayout
 import com.example.input.RemoteLink
 import com.example.ui.components.OnScreenController
@@ -65,12 +72,29 @@ fun ControllerScreen(
   val pads by hub.padCount.collectAsStateWithLifecycle()
   val devices by hub.devices.collectAsStateWithLifecycle()
   var showSettings by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+
+  // Layout editing: null = playing, otherwise the unsaved working copy of the active preset.
+  val layout = settings.layout
+  val preset = settings.presetFor(layout)
+  var working by remember { mutableStateOf<Map<String, ControlOverride>?>(null) }
+  var selectedId by remember { mutableStateOf<String?>(null) }
+  var showSaveAs by remember { mutableStateOf(false) }
+  var showDelete by remember { mutableStateOf(false) }
+  val editing = working != null
 
   // A pad that is switched off by the screen timeout is useless: keep the display on while the controller is showing.
   val view = androidx.compose.ui.platform.LocalView.current
   DisposableEffect(view) {
     view.keepScreenOn = true
     onDispose { view.keepScreenOn = false }
+  }
+
+  // Optionally stay usable over the lock screen: show above the keyguard and wake the display.
+  val activity = context as? android.app.Activity
+  DisposableEffect(activity, settings.showOverLock) {
+    if (activity != null && settings.showOverLock) setOverLockScreen(activity, true)
+    onDispose { if (activity != null) setOverLockScreen(activity, false) }
   }
 
   DisposableEffect(consoleIp, settings.port) {
@@ -80,19 +104,31 @@ fun ControllerScreen(
 
   // A plain overlay, not a Dialog: a dialog window keeps its pre-rotation size, which squeezed the
   // pad into a narrow strip when the screen turned landscape.
-  androidx.activity.compose.BackHandler(onBack = onClose)
+  androidx.activity.compose.BackHandler(enabled = editing) { working = null; selectedId = null }
+  androidx.activity.compose.BackHandler(enabled = showSettings && !editing) { showSettings = false }
+  androidx.activity.compose.BackHandler(enabled = !showSettings && !editing, onBack = onClose)
   run {
     Surface(modifier = Modifier.fillMaxSize().testTag("controller_screen"), color = Color(0xFF0B0F10)) {
       // Keep controls out from under the status bar, cutout and gesture bar.
       Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (settings.touchEnabled) OnScreenController(
-            layout = settings.layout,
+            layout = layout,
             opacity = settings.opacity,
             scale = settings.scale,
             mirrored = settings.mirrored,
             haptics = settings.haptics,
             deadzone = settings.deadzone,
             onState = hub::setVirtual,
+            overrides = working ?: preset.overrides,
+            editing = editing,
+            selectedId = selectedId,
+            onSelect = { selectedId = it },
+            onMove = { id, cx, cy ->
+              working = working?.let { w ->
+                val base = w[id] ?: com.example.ui.components.defaultOverrideFor(layout, id) ?: ControlOverride(cx, cy)
+                w + (id to base.copy(cx = cx, cy = cy).clamped())
+              }
+            },
         )
 
         if (!settings.touchEnabled) {
@@ -100,43 +136,60 @@ fun ControllerScreen(
               Modifier.align(Alignment.Center).widthIn(max = 460.dp).padding(16.dp).verticalScroll(rememberScrollState()),
               verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Text("Touch controls are off", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text("On-screen controller is off", style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text("Use your gamepads. Choose which console player each one is.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
             PadAssignments(hub, settings, devices)
           }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          IconButton(onClick = onClose, modifier = Modifier.testTag("controller_close")) {
-            Icon(Icons.Filled.Close, contentDescription = "Close controller", tint = Color.White)
-          }
-          Box(Modifier.weight(1f))
-          AssistChip(
-              onClick = {},
-              label = {
-                Text(
-                    maxLines = 1,
-                    text =
-                    when (link) {
-                      RemoteLink.CONNECTED -> "$consoleName: plugin connected"
-                      RemoteLink.WAITING -> "$consoleName: plugin not detected"
-                      RemoteLink.IDLE -> "Idle"
-                    }
-                )
-              },
+        if (editing) {
+          LayoutEditorBar(
+              modifier = Modifier.align(Alignment.BottomCenter),
+              layout = layout,
+              preset = preset,
+              working = working.orEmpty(),
+              selectedId = selectedId,
+              dirty = working != preset.overrides,
+              onChange = { id, o -> working = working?.plus(id to o.clamped()) },
+              onResetControl = { id -> working = working?.minus(id) },
+              onSave = { hub.settingsStore.savePreset(layout, ControllerPreset(preset.name, working.orEmpty())); working = null; selectedId = null },
+              onSaveAs = { showSaveAs = true },
+              onDelete = { showDelete = true },
+              onDone = { working = null; selectedId = null },
           )
-          if (pads > 0) AssistChip(onClick = {}, label = { Text("$pads gamepad${if (pads > 1) "s" else ""}") })
-          Box(Modifier.weight(1f))
-          IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.testTag("controller_settings")) {
-            Icon(Icons.Filled.Settings, contentDescription = "Controller settings", tint = Color.White)
+        } else {
+          Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).align(Alignment.TopCenter),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            IconButton(onClick = onClose, modifier = Modifier.testTag("controller_close")) {
+              Icon(Icons.Filled.Close, contentDescription = "Close controller", tint = Color.White)
+            }
+            Box(Modifier.weight(1f))
+            AssistChip(
+                onClick = {},
+                label = {
+                  Text(
+                      maxLines = 1,
+                      text =
+                      when (link) {
+                        RemoteLink.CONNECTED -> "$consoleName: plugin connected"
+                        RemoteLink.WAITING -> "$consoleName: plugin not detected"
+                        RemoteLink.IDLE -> "Idle"
+                      }
+                  )
+                },
+            )
+            if (pads > 0) AssistChip(onClick = {}, label = { Text("$pads gamepad${if (pads > 1) "s" else ""}") })
+            Box(Modifier.weight(1f))
+            IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.testTag("controller_settings")) {
+              Icon(Icons.Filled.Settings, contentDescription = "Controller settings", tint = Color.White)
+            }
           }
         }
 
-        if (showSettings) {
+        if (showSettings && !editing) {
           Surface(
               modifier = Modifier.align(Alignment.Center).widthIn(max = 420.dp).padding(16.dp),
               shape = MaterialTheme.shapes.large,
@@ -146,7 +199,16 @@ fun ControllerScreen(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text("Controller", style = MaterialTheme.typography.titleMedium)
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Controller settings", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = { showSettings = false }, modifier = Modifier.testTag("controller_settings_close")) {
+                  Icon(Icons.Filled.Close, contentDescription = "Close settings")
+                }
+              }
+
+              SectionTitle("On-screen controller")
+              LabeledSwitch("Show on-screen controller", settings.touchEnabled) { v -> hub.settingsStore.update { it.copy(touchEnabled = v) } }
+              Text("Controller style", style = MaterialTheme.typography.bodySmall)
               FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ControllerLayout.entries.forEach { option ->
                   FilterChip(
@@ -157,8 +219,30 @@ fun ControllerScreen(
                   )
                 }
               }
-              LabeledSwitch("Touch controller", settings.touchEnabled) { v -> hub.settingsStore.update { it.copy(touchEnabled = v) } }
-              Text("Touch controller plays as", style = MaterialTheme.typography.bodySmall)
+              Text("Layout preset", style = MaterialTheme.typography.bodySmall)
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf(ControllerPreset.Default) + settings.presets[layout].orEmpty()).forEach { option ->
+                  FilterChip(
+                      selected = option.name == preset.name,
+                      onClick = { hub.settingsStore.setActivePreset(layout, option.name) },
+                      label = { Text(option.name) },
+                      modifier = Modifier.testTag("preset_${option.name}"),
+                  )
+                }
+              }
+              OutlinedButton(
+                  onClick = { working = preset.overrides; selectedId = null; showSettings = false },
+                  enabled = settings.touchEnabled,
+                  modifier = Modifier.fillMaxWidth().testTag("edit_layout_button"),
+              ) { Text("Edit layout") }
+              LabeledSlider("Overall size", settings.scale, 0.7f..1.4f) { v -> hub.settingsStore.update { it.copy(scale = v) } }
+              LabeledSlider("Opacity", settings.opacity, 0.2f..1f) { v -> hub.settingsStore.update { it.copy(opacity = v) } }
+              LabeledSwitch("Left-handed layout", settings.mirrored) { v -> hub.settingsStore.update { it.copy(mirrored = v) } }
+              LabeledSwitch("Haptic feedback", settings.haptics) { v -> hub.settingsStore.update { it.copy(haptics = v) } }
+              LabeledSlider("Stick deadzone", settings.deadzone, 0.02f..0.4f) { v -> hub.settingsStore.update { it.copy(deadzone = v) } }
+
+              SectionTitle("Players")
+              Text("On-screen controller plays as player", style = MaterialTheme.typography.bodySmall)
               FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (0..3).forEach { n ->
                   FilterChip(
@@ -171,25 +255,32 @@ fun ControllerScreen(
               }
               Text("Gamepads", style = MaterialTheme.typography.bodySmall)
               PadAssignments(hub, settings, devices)
-              LabeledSwitch("Auto: each gamepad is its own player", settings.separatePads) { v -> hub.settingsStore.update { it.copy(separatePads = v) } }
+              LabeledSwitch("Give each gamepad its own player", settings.separatePads) { v -> hub.settingsStore.update { it.copy(separatePads = v) } }
               Text(
-                  "Touch controls play as the chosen player. Menus in Aurora and the dashboard follow player 1.",
+                  "The on-screen controller plays as the chosen player. Menus in Aurora and the dashboard follow player 1.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              LabeledSlider("Opacity", settings.opacity, 0.2f..1f) { v -> hub.settingsStore.update { it.copy(opacity = v) } }
-              LabeledSlider("Size", settings.scale, 0.7f..1.4f) { v -> hub.settingsStore.update { it.copy(scale = v) } }
-              LabeledSlider("Stick deadzone", settings.deadzone, 0.02f..0.4f) { v -> hub.settingsStore.update { it.copy(deadzone = v) } }
-              LabeledSwitch("Left-handed (mirror)", settings.mirrored) { v -> hub.settingsStore.update { it.copy(mirrored = v) } }
-              LabeledSwitch("Haptic feedback", settings.haptics) { v -> hub.settingsStore.update { it.copy(haptics = v) } }
-              LabeledSwitch("Use gamepads on every screen (keeps the link running)", settings.keepActive) { v ->
+
+              SectionTitle("Connection")
+              LabeledSwitch(
+                  "Keep Controller Link Active",
+                  settings.keepActive,
+                  subtext = "Keeps link active while off this screen",
+              ) { v ->
                 hub.settingsStore.update { it.copy(keepActive = v, keepHost = if (v) consoleIp else "") }
                 hub.pin(if (v) consoleIp else null)
               }
+              LabeledSwitch(
+                  "Show over lock screen",
+                  settings.showOverLock,
+                  subtext = "Keeps the controller usable and wakes the display while this screen is open",
+              ) { v -> hub.settingsStore.update { it.copy(showOverLock = v) } }
+              OutsideAppBlock()
               OutlinedTextField(
                   value = settings.port.toString(),
                   onValueChange = { t -> t.filter(Char::isDigit).toIntOrNull()?.let { p -> hub.settingsStore.update { s -> s.copy(port = p) } } },
-                  label = { Text("Plugin UDP port") },
+                  label = { Text("Console plugin port (UDP)") },
                   singleLine = true,
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                   modifier = Modifier.fillMaxWidth(),
@@ -205,6 +296,183 @@ fun ControllerScreen(
       }
     }
   }
+
+  if (showSaveAs) {
+    var name by remember { mutableStateOf("") }
+    val existing = settings.presets[layout].orEmpty().map { it.name }
+    val problem = if (name.isEmpty()) null else ControllerPreset.nameProblem(name, existing)
+    AlertDialog(
+        onDismissRequest = { showSaveAs = false },
+        title = { Text("Save as new preset") },
+        text = {
+          OutlinedTextField(
+              value = name,
+              onValueChange = { name = it.take(ControllerPreset.MAX_NAME) },
+              label = { Text("Preset name") },
+              singleLine = true,
+              isError = problem != null,
+              supportingText = { if (problem != null) Text(problem) },
+              modifier = Modifier.testTag("preset_name_field"),
+          )
+        },
+        confirmButton = {
+          TextButton(
+              enabled = name.isNotEmpty() && ControllerPreset.nameProblem(name, existing) == null,
+              onClick = {
+                hub.settingsStore.savePreset(layout, ControllerPreset(name.trim(), working.orEmpty()))
+                showSaveAs = false; working = null; selectedId = null
+              },
+          ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { showSaveAs = false }) { Text("Cancel") } },
+    )
+  }
+
+  if (showDelete) {
+    AlertDialog(
+        onDismissRequest = { showDelete = false },
+        title = { Text("Delete \"${preset.name}\"?") },
+        text = { Text("This preset will be removed. The Default layout is not affected.") },
+        confirmButton = {
+          TextButton(onClick = {
+            hub.settingsStore.deletePreset(layout, preset.name)
+            showDelete = false; working = null; selectedId = null
+          }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Cancel") } },
+    )
+  }
+}
+
+/** Show above the keyguard and wake the display while the controller is open. */
+private fun setOverLockScreen(activity: android.app.Activity, on: Boolean) {
+  if (android.os.Build.VERSION.SDK_INT >= 27) {
+    activity.setShowWhenLocked(on)
+    activity.setTurnScreenOn(on)
+  } else {
+    @Suppress("DEPRECATION")
+    val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+    if (on) activity.window.addFlags(flags) else activity.window.clearFlags(flags)
+  }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+  Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+}
+
+/** Toolbar shown while editing the layout: size/rotation for the selected control plus preset actions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LayoutEditorBar(
+    modifier: Modifier,
+    layout: ControllerLayout,
+    preset: ControllerPreset,
+    working: Map<String, ControlOverride>,
+    selectedId: String?,
+    dirty: Boolean,
+    onChange: (String, ControlOverride) -> Unit,
+    onResetControl: (String) -> Unit,
+    onSave: () -> Unit,
+    onSaveAs: () -> Unit,
+    onDelete: () -> Unit,
+    onDone: () -> Unit,
+) {
+  val current: ControlOverride? =
+      selectedId?.let { id -> working[id] ?: com.example.ui.components.defaultOverrideFor(layout, id) }
+  Surface(
+      modifier = modifier.fillMaxWidth().padding(8.dp).testTag("layout_editor"),
+      shape = MaterialTheme.shapes.large,
+      color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+  ) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            if (selectedId == null) "Editing \"${preset.name}\": tap a control, then drag it" else "$selectedId  (drag to move)",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
+        if (selectedId != null) TextButton(onClick = { onResetControl(selectedId) }) { Text("Reset control") }
+      }
+      if (selectedId != null && current != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Size ${"%.2f".format(current.scale)}", Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.bodySmall)
+          Slider(
+              value = current.scale,
+              onValueChange = { onChange(selectedId, current.copy(scale = it)) },
+              valueRange = ControlOverride.MIN_SCALE..ControlOverride.MAX_SCALE,
+              modifier = Modifier.weight(1f),
+          )
+          Text("Rotation ${current.rotationDeg.toInt()}\u00B0", Modifier.widthIn(min = 92.dp), style = MaterialTheme.typography.bodySmall)
+          Slider(
+              value = current.rotationDeg,
+              onValueChange = { onChange(selectedId, current.copy(rotationDeg = (Math.round(it / 15f) * 15f))) },
+              valueRange = -180f..180f,
+              modifier = Modifier.weight(1f),
+          )
+        }
+      }
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onSave, enabled = !preset.isDefault && dirty, modifier = Modifier.testTag("preset_save")) { Text("Save") }
+        OutlinedButton(onClick = onSaveAs, modifier = Modifier.testTag("preset_save_as")) { Text("Save as new\u2026") }
+        if (!preset.isDefault) OutlinedButton(onClick = onDelete, modifier = Modifier.testTag("preset_delete")) { Text("Delete") }
+        TextButton(onClick = onDone, modifier = Modifier.testTag("layout_edit_done")) { Text(if (dirty) "Discard" else "Done") }
+      }
+      if (preset.isDefault) {
+        Text(
+            "Default can't be changed. Use \"Save as new\u2026\" to keep your edits.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+/** Explains and links to the optional accessibility service that carries pad buttons into other apps. */
+@Composable
+private fun OutsideAppBlock() {
+  val context = LocalContext.current
+  val enabled = remember(context) { isControllerServiceEnabled(context) }
+  var shownEnabled by remember { mutableStateOf(enabled) }
+  androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    shownEnabled = isControllerServiceEnabled(context)
+    onPauseOrDispose {}
+  }
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text("Use controller outside the app", style = MaterialTheme.typography.bodyMedium)
+    Text(
+        if (shownEnabled) "Accessibility service is on." else "Accessibility service is off.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(
+        onClick = {
+          runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+          }
+        },
+        modifier = Modifier.fillMaxWidth().testTag("open_accessibility_settings"),
+    ) { Text("Open accessibility settings") }
+    Text(
+        "Android only sends gamepad input to the app on screen. Turning on the Xenon Pulse controller service in Accessibility lets your gamepad's buttons, D-pad and bumpers reach the console while you are in another app or on the lock screen. " +
+            "Limits: analog sticks and triggers may not work this way; it only applies while the controller link is active, so your gamepad won't control the phone itself meanwhile; the on-screen controller can't be used in other apps; and input stops when the screen turns off.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+private fun isControllerServiceEnabled(context: android.content.Context): Boolean {
+  val enabled =
+      runCatching {
+            android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+          }
+          .getOrNull()
+          .orEmpty()
+  val name = android.content.ComponentName(context, com.example.service.ControllerAccessibilityService::class.java).flattenToString()
+  return enabled.split(':').any { it.equals(name, ignoreCase = true) }
 }
 
 /** One row per connected gamepad with Auto / 1-4 chips. A pad on Auto follows the "Auto" setting. */
@@ -240,9 +508,14 @@ private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPoin
 }
 
 @Composable
-private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun LabeledSwitch(label: String, checked: Boolean, subtext: String? = null, onChange: (Boolean) -> Unit) {
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.weight(1f)) {
+      Text(label, style = MaterialTheme.typography.bodyMedium)
+      if (subtext != null) {
+        Text(subtext, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
     Switch(checked = checked, onCheckedChange = onChange)
   }
 }

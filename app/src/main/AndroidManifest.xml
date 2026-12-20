@@ -66,6 +66,18 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a remote-input link to a LAN Xbox console open while the app is in the background." />
         </service>
+        <service
+            android:name=".service.ControllerAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/controller_accessibility" />
+        </service>
         <!-- configChanges: the video player rotates to landscape for fullscreen. Without this the
              activity would be recreated, dropping the open detail sheet and rebuilding the WebView. -->
         <activity

@@ -208,6 +208,7 @@ object DiscordPresence {
     /** Console went idle or polling stopped: clear the card once. */
     @Synchronized
     fun onIdle() {
+        timerTitleId = null
         pendingKey = null
         sentAtMs = 0L
         if (sentKey == null) return

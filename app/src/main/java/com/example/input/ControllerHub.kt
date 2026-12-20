@@ -5,6 +5,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +32,17 @@ data class ControllerSettings(
     /** Keep the link to [keepHost] open on every screen (and in the background) so a pad works anywhere in the app. */
     val keepActive: Boolean = false,
     val keepHost: String = "",
-)
+    /** Show the controller over the lock screen and wake the display while it is open. */
+    val showOverLock: Boolean = true,
+    /** User-saved layouts per controller style (the built-in Default is never stored). */
+    val presets: Map<ControllerLayout, List<ControllerPreset>> = emptyMap(),
+    /** Name of the active preset per style; missing means Default. */
+    val activePreset: Map<ControllerLayout, String> = emptyMap(),
+) {
+  /** The preset in use for [layout]; falls back to Default if the saved one is gone. */
+  fun presetFor(layout: ControllerLayout): ControllerPreset =
+      presets[layout].orEmpty().firstOrNull { it.name == activePreset[layout] } ?: ControllerPreset.Default
+}
 
 class ControllerSettingsStore(context: Context) {
   private val prefs = context.getSharedPreferences("controller_settings", Context.MODE_PRIVATE)
@@ -55,6 +67,13 @@ class ControllerSettingsStore(context: Context) {
                   .toMap(),
           keepActive = prefs.getBoolean("keepActive", false),
           keepHost = prefs.getString("keepHost", "") ?: "",
+          showOverLock = prefs.getBoolean("showOverLock", true),
+          presets =
+              ControllerLayout.entries.associateWith {
+                ControllerPresetCodec.decode(prefs.getString("presets_${it.name}", null), com.example.ui.components.controlIdsFor(it))
+              },
+          activePreset =
+              ControllerLayout.entries.mapNotNull { l -> prefs.getString("activePreset_${l.name}", null)?.let { l to it } }.toMap(),
       )
 
   fun update(transform: (ControllerSettings) -> ControllerSettings) {
@@ -74,8 +93,41 @@ class ControllerSettingsStore(context: Context) {
         .putStringSet("padSlots", next.padSlots.map { (d, n) -> "$n:$d" }.toSet())
         .putBoolean("keepActive", next.keepActive)
         .putString("keepHost", next.keepHost)
+        .putBoolean("showOverLock", next.showOverLock)
+        .apply {
+          ControllerLayout.entries.forEach { l ->
+            putString("presets_${l.name}", ControllerPresetCodec.encode(next.presets[l].orEmpty()))
+            putString("activePreset_${l.name}", next.activePreset[l] ?: ControllerPreset.DEFAULT_NAME)
+          }
+        }
+        .remove("presets_XBOX_SERIES")
+        .remove("activePreset_XBOX_SERIES")
         .remove("secret") // the custom key option is gone; clear any value an earlier version stored
         .apply()
+  }
+
+  /** Saves (or overwrites) a user preset and makes it the active one. Default can't be written. */
+  fun savePreset(layout: ControllerLayout, preset: ControllerPreset) {
+    if (preset.isDefault) return
+    update { st ->
+      val list = st.presets[layout].orEmpty().filter { !it.name.equals(preset.name, true) } + preset
+      st.copy(presets = st.presets + (layout to list), activePreset = st.activePreset + (layout to preset.name))
+    }
+  }
+
+  /** Deletes a user preset; Default can't be deleted. The style falls back to Default. */
+  fun deletePreset(layout: ControllerLayout, name: String) {
+    if (name == ControllerPreset.DEFAULT_NAME) return
+    update { st ->
+      st.copy(
+          presets = st.presets + (layout to st.presets[layout].orEmpty().filter { it.name != name }),
+          activePreset = if (st.activePreset[layout] == name) st.activePreset + (layout to ControllerPreset.DEFAULT_NAME) else st.activePreset,
+      )
+    }
+  }
+
+  fun setActivePreset(layout: ControllerLayout, name: String) {
+    update { it.copy(activePreset = it.activePreset + (layout to name)) }
   }
 }
 
@@ -139,6 +191,25 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
   @Volatile var isOpen = false
     private set
 
+  private var linkLostJob: Job? = null
+
+  private fun armLinkLostTimer() {
+    linkLostJob?.cancel()
+    linkLostJob = scope.launch {
+      delay(LINK_LOST_CLEAR_MS)
+      if (isOpen && client.link.value != RemoteLink.CONNECTED) {
+        com.example.service.ControllerLinkService.stop(appContext)
+      }
+    }
+  }
+
+  /** The app came to the foreground: a service removed while the link was down may be restored (start is allowed now). */
+  fun onAppForeground() {
+    if (!isOpen) return
+    com.example.service.ControllerLinkService.start(appContext)
+    if (client.link.value != RemoteLink.CONNECTED) armLinkLostTimer()
+  }
+
   private var screenOpen = false
   private var pinnedHost: String? = null
 
@@ -146,6 +217,19 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
     // A changed player or pad mode must reach the console at once, not on the next touch.
     scope.launch { settingsStore.settings.collect { if (isOpen) push() } }
     client.onRumble = ::onRumble
+    // The "controller link" notification only makes sense while there is a link: remove it after a
+    // minute without one, and bring it back as soon as the console answers again.
+    scope.launch {
+      client.link.collect { state ->
+        linkLostJob?.cancel()
+        if (!isOpen) return@collect
+        if (state == RemoteLink.CONNECTED) {
+          com.example.service.ControllerLinkService.start(appContext)
+        } else {
+          armLinkLostTimer()
+        }
+      }
+    }
     val s = settingsStore.settings.value
     if (s.keepActive && s.keepHost.isNotBlank()) pin(s.keepHost)
   }
@@ -260,6 +344,9 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
 
 
   companion object {
+    /** How long the link may be down before its notification is removed. */
+    const val LINK_LOST_CLEAR_MS = 60_000L
+
     /** OR the buttons, take the larger trigger and the stick pushed furthest. */
     fun merge(a: ControllerState, b: ControllerState): ControllerState =
         ControllerState(

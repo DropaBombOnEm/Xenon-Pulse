@@ -41,9 +41,8 @@ data class ControllerState(
 
 /** The on-screen layouts. Black/White on the OG pad map to LB/RB, as the 360 compat layer expects. */
 enum class ControllerLayout(val label: String) {
+  OG_XBOX("OG Xbox"),
   XBOX_360("Xbox 360"),
-  OG_XBOX("Original Xbox"),
-  XBOX_SERIES("Xbox Series"),
 }
 
 /** Scales a raw axis in -1..1 to the packet range after a radial deadzone. */

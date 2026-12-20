@@ -257,6 +257,7 @@ fun XenonPulseRoot(container: AppContainer) {
   // the background, and a stale Discord card would otherwise keep the old image until the next tick.
   LifecycleResumeEffect(Unit) {
     monitorViewModel.refreshNow()
+    container.controllerHub.onAppForeground()
     onPauseOrDispose {}
   }
   // The Discord SDK can only attach to a live Activity; start it once composition is up so a
@@ -265,18 +266,28 @@ fun XenonPulseRoot(container: AppContainer) {
     kotlinx.coroutines.delay(1_200)
     DiscordPresence.retryStart()
   }
+  // The "monitoring" notification belongs to a console that is up and running a game or app. When
+  // that stops (console off or unreachable, back at the idle dash) it is removed after a minute.
+  val monitorActive =
+      monitorState.activeConsole != null &&
+          monitorState.isLivePollingEnabled &&
+          (monitorState.connectionStatus is com.example.model.ConnectionStatus.Connected ||
+              monitorState.connectionStatus is com.example.model.ConnectionStatus.Reconnecting) &&
+          monitorState.pollResult?.let { !com.example.data.isIdleTitleId(it.titleId) } == true
   LaunchedEffect(
       monitorState.activeConsole?.id,
       monitorState.isLivePollingEnabled,
       monitorState.resolvedGame?.title,
+      monitorActive,
   ) {
     val console = monitorState.activeConsole
-    if (console != null && monitorState.isLivePollingEnabled) {
+    if (console != null && monitorState.isLivePollingEnabled && monitorActive) {
       MonitorService.start(
           monitorContext,
           monitorState.resolvedGame?.title ?: "Watching ${console.name}",
       )
     } else {
+      if (console != null && monitorState.isLivePollingEnabled) kotlinx.coroutines.delay(60_000)
       MonitorService.stop(monitorContext)
     }
   }
