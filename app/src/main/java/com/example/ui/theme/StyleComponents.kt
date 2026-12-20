@@ -66,7 +66,7 @@ private fun rememberReducedMotion(): Boolean {
 
 /** Paints the theme's backdrop behind the whole app, then the content on top. */
 @Composable
-fun StyledBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun StyledBackground(modifier: Modifier = Modifier, animate: Boolean = true, content: @Composable () -> Unit) {
   val style = LocalXenonStyle.current
   val bg = MaterialTheme.colorScheme.background
   val primary = MaterialTheme.colorScheme.primary
@@ -79,7 +79,7 @@ fun StyledBackground(modifier: Modifier = Modifier, content: @Composable () -> U
       BackdropStyle.OG_ORBS -> {
         // Two soft green orbs drifting slowly: one transition, drawn in a single draw pass.
         val phase =
-            if (reduced) {
+            if (reduced || !animate) {
               0.35f
             } else {
               val t = rememberInfiniteTransition(label = "og-orbs")

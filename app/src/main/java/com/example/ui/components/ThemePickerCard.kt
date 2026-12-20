@@ -40,6 +40,8 @@ fun ThemePickerCard(
     onX360Dark: (Boolean) -> Unit,
     topDock: Boolean,
     onTopDock: (Boolean) -> Unit,
+    bgAnimation: Boolean = true,
+    onBgAnimation: (Boolean) -> Unit = {},
 ) {
   Card(
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -116,7 +118,7 @@ fun ThemePickerCard(
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-          Text("Navigation at top", style = MaterialTheme.typography.titleSmall)
+          Text("Top Navbar", style = MaterialTheme.typography.titleSmall)
           Text(
               "Moves the tab bar from the bottom to the top. Works with every theme.",
               style = MaterialTheme.typography.bodySmall,
@@ -124,6 +126,19 @@ fun ThemePickerCard(
           )
         }
         Switch(checked = topDock, onCheckedChange = onTopDock, modifier = Modifier.testTag("top_dock_switch"))
+      }
+      if (selected == ThemeStyle.OG_XBOX) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text("Background Animation", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Slowly drifting green glow behind the app. Turn off to save battery.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(checked = bgAnimation, onCheckedChange = onBgAnimation, modifier = Modifier.testTag("bg_animation_switch"))
+        }
       }
     }
   }

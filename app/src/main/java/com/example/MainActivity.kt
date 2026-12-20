@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
       }
       XenonPulseTheme(themeStyle, prefs.x360Dark, prefs.topDock) {
-        StyledBackground {
+        StyledBackground(animate = prefs.bgAnimation) {
           XenonPulseRoot(container = container)
         }
       }
@@ -489,6 +489,8 @@ fun XenonPulseRoot(container: AppContainer) {
                 onX360Dark = consolesViewModel::setX360Dark,
                 topDock = preferences.topDock,
                 onTopDock = consolesViewModel::setTopDock,
+                bgAnimation = preferences.bgAnimation,
+                onBgAnimation = consolesViewModel::setBgAnimation,
             )
           }
         }

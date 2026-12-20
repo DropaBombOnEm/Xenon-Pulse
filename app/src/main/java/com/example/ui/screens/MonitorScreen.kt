@@ -739,12 +739,14 @@ private fun DiscordPreviewCard(
   val state = DiscordCardText.render(settings.stateTemplate, values)
 
   val timerKey = if (settings.resetTimerOnChange) poll.titleId else ""
+  var expanded by remember { mutableStateOf(true) }
   var elapsedSeconds by remember(timerKey) { mutableStateOf(0L) }
-  if (settings.showTimer) {
+  val startMs = remember(timerKey) { System.currentTimeMillis() }
+  // Ticks only while the card is visible; elapsed time derives from startMs so re-expanding is correct.
+  if (settings.showTimer && expanded) {
     LaunchedEffect(timerKey) {
-      val start = System.currentTimeMillis()
       while (true) {
-        elapsedSeconds = (System.currentTimeMillis() - start) / 1000
+        elapsedSeconds = (System.currentTimeMillis() - startMs) / 1000
         kotlinx.coroutines.delay(1_000)
       }
     }
@@ -827,7 +829,6 @@ private fun DiscordPreviewCard(
         else -> rawSmall
       }
 
-  var expanded by remember { mutableStateOf(true) }
   val buttons = buildList {
     if (settings.button1Enabled && platform.isIgdbEligible) add(DiscordCardText.GAME_INFO_BUTTON_LABEL)
     if (settings.button2Enabled) add(DiscordCardText.GITHUB_BUTTON_LABEL)

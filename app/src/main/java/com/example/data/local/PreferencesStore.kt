@@ -25,6 +25,8 @@ data class AppPreferences(
     val x360Dark: Boolean = true,
     /** Navigation in the top bar instead of the bottom; off by default for every theme. */
     val topDock: Boolean = false,
+    /** OG Xbox theme: drifting background glow. On by default. */
+    val bgAnimation: Boolean = true,
 )
 
 class PreferencesStore(private val context: Context) {
@@ -36,6 +38,7 @@ class PreferencesStore(private val context: Context) {
     val THEME_STYLE = stringPreferencesKey("theme_style")
     val X360_DARK = booleanPreferencesKey("x360_dark")
     val TOP_DOCK = booleanPreferencesKey("top_dock")
+    val BG_ANIMATION = booleanPreferencesKey("bg_animation")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
     val DISCORD_USE_DEFAULT = booleanPreferencesKey("discord_use_default")
@@ -63,6 +66,7 @@ class PreferencesStore(private val context: Context) {
             themeStyle = prefs[Keys.THEME_STYLE] ?: "DEFAULT_XENON",
             x360Dark = prefs[Keys.X360_DARK] ?: true,
             topDock = prefs[Keys.TOP_DOCK] ?: false,
+            bgAnimation = prefs[Keys.BG_ANIMATION] ?: true,
         )
       }
 
@@ -83,6 +87,10 @@ class PreferencesStore(private val context: Context) {
   suspend fun setTopDock(top: Boolean) {
     themeCache.edit().putBoolean("top_dock", top).apply()
     context.dataStore.edit { prefs -> prefs[Keys.TOP_DOCK] = top }
+  }
+
+  suspend fun setBgAnimation(on: Boolean) {
+    context.dataStore.edit { prefs -> prefs[Keys.BG_ANIMATION] = on }
   }
 
   suspend fun setThemeStyle(name: String) {

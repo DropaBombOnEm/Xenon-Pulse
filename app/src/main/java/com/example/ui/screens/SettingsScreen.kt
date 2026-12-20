@@ -30,6 +30,8 @@ fun SettingsScreen(
     onX360Dark: (Boolean) -> Unit,
     topDock: Boolean,
     onTopDock: (Boolean) -> Unit,
+    bgAnimation: Boolean = true,
+    onBgAnimation: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
   Column(
@@ -49,6 +51,8 @@ fun SettingsScreen(
         onX360Dark = onX360Dark,
         topDock = topDock,
         onTopDock = onTopDock,
+        bgAnimation = bgAnimation,
+        onBgAnimation = onBgAnimation,
     )
     DiscordSettingsCard(
         settings = discordSettings,

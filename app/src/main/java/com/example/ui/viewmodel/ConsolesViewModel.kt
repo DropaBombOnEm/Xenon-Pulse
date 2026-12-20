@@ -126,6 +126,10 @@ class ConsolesViewModel(
     viewModelScope.launch { preferencesStore.setTopDock(top) }
   }
 
+  fun setBgAnimation(on: Boolean) {
+    viewModelScope.launch { preferencesStore.setBgAnimation(on) }
+  }
+
   fun setThemeStyle(name: String) {
     viewModelScope.launch { preferencesStore.setThemeStyle(name) }
   }
