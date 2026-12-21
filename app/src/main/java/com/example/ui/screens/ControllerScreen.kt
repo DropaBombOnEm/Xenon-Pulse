@@ -80,6 +80,7 @@ fun ControllerScreen(
   var working by remember { mutableStateOf<Map<String, ControlOverride>?>(null) }
   var selectedId by remember { mutableStateOf<String?>(null) }
   var showSaveAs by remember { mutableStateOf(false) }
+  var remapPad by remember { mutableStateOf<ControllerHub.PadDevice?>(null) }
   var showDelete by remember { mutableStateOf(false) }
   val editing = working != null
 
@@ -138,7 +139,7 @@ fun ControllerScreen(
           ) {
             Text("On-screen controller is off", style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text("Use your gamepads. Choose which console player each one is.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
-            PadAssignments(hub, settings, devices)
+            PadAssignments(hub, settings, devices) { remapPad = it }
           }
         }
 
@@ -254,7 +255,7 @@ fun ControllerScreen(
                 }
               }
               Text("Gamepads", style = MaterialTheme.typography.bodySmall)
-              PadAssignments(hub, settings, devices)
+              PadAssignments(hub, settings, devices) { remapPad = it }
               LabeledSwitch("Give each gamepad its own player", settings.separatePads) { v -> hub.settingsStore.update { it.copy(separatePads = v) } }
               Text(
                   "The on-screen controller plays as the chosen player. Menus in Aurora and the dashboard follow player 1.",
@@ -276,7 +277,7 @@ fun ControllerScreen(
                   settings.showOverLock,
                   subtext = "Keeps the controller usable and wakes the display while this screen is open",
               ) { v -> hub.settingsStore.update { it.copy(showOverLock = v) } }
-              OutsideAppBlock()
+              OutsideAppBlock(hub)
               OutlinedTextField(
                   value = settings.port.toString(),
                   onValueChange = { t -> t.filter(Char::isDigit).toIntOrNull()?.let { p -> hub.settingsStore.update { s -> s.copy(port = p) } } },
@@ -295,6 +296,11 @@ fun ControllerScreen(
         }
       }
     }
+  }
+
+  remapPad?.let { pad ->
+    val live = devices.firstOrNull { it.descriptor == pad.descriptor }
+    if (live == null) remapPad = null else RemapDialog(hub, settings, live, onDismiss = { remapPad = null })
   }
 
   if (showSaveAs) {
@@ -432,8 +438,9 @@ private fun LayoutEditorBar(
 
 /** Explains and links to the optional accessibility service that carries pad buttons into other apps. */
 @Composable
-private fun OutsideAppBlock() {
+private fun OutsideAppBlock(hub: ControllerHub) {
   val context = LocalContext.current
+  val serviceStatus by hub.serviceStatus.collectAsStateWithLifecycle()
   val enabled = remember(context) { isControllerServiceEnabled(context) }
   var shownEnabled by remember { mutableStateOf(enabled) }
   androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -447,6 +454,14 @@ private fun OutsideAppBlock() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (shownEnabled) {
+      Text(
+          "Link: " + (if (hub.isOpen) "active" else "off. Turn on Keep Controller Link Active for this to work"),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Text(serviceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     OutlinedButton(
         onClick = {
           runCatching {
@@ -478,7 +493,12 @@ private fun isControllerServiceEnabled(context: android.content.Context): Boolea
 /** One row per connected gamepad with Auto / 1-4 chips. A pad on Auto follows the "Auto" setting. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PadAssignments(hub: ControllerHub, settings: com.example.input.ControllerSettings, devices: List<ControllerHub.PadDevice>) {
+private fun PadAssignments(
+    hub: ControllerHub,
+    settings: com.example.input.ControllerSettings,
+    devices: List<ControllerHub.PadDevice>,
+    onRemap: (ControllerHub.PadDevice) -> Unit,
+) {
   if (devices.isEmpty()) {
     Text("No gamepads connected. Plug one in or pair one over Bluetooth.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     return
@@ -486,7 +506,12 @@ private fun PadAssignments(hub: ControllerHub, settings: com.example.input.Contr
   devices.forEach { d ->
     val chosen = settings.padSlots[d.descriptor]
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(d.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        TextButton(onClick = { onRemap(d) }, modifier = Modifier.testTag("remap_${d.id}")) {
+          Text(if (settings.padMaps[d.descriptor].isNullOrEmpty() && settings.padAnalog[d.descriptor] == null) "Remap Controller" else "Remap Controller \u2022 custom")
+        }
+      }
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = chosen == null, onClick = { hub.setPadPlayer(d.descriptor, null) }, label = { Text("Auto") })
         (0..3).forEach { n ->
@@ -518,4 +543,107 @@ private fun LabeledSwitch(label: String, checked: Boolean, subtext: String? = nu
     }
     Switch(checked = checked, onCheckedChange = onChange)
   }
+}
+
+/** Rebind a gamepad: buttons (pick an Xbox control, press the physical button), plus stick and trigger options. */
+@Composable
+private fun RemapDialog(
+    hub: ControllerHub,
+    settings: com.example.input.ControllerSettings,
+    pad: ControllerHub.PadDevice,
+    onDismiss: () -> Unit,
+) {
+  val map = settings.padMaps[pad.descriptor].orEmpty()
+  val analog = settings.padAnalog[pad.descriptor] ?: com.example.input.PadAnalog()
+  var listening by remember { mutableStateOf<com.example.input.XTarget?>(null) }
+  var wrongKind by remember { mutableStateOf<String?>(null) }
+  DisposableEffect(listening, pad.descriptor) {
+    val target = listening
+    wrongKind = null
+    if (target != null) {
+      hub.learnKey = { descriptor, keyCode ->
+        if (descriptor == pad.descriptor) {
+          if (com.example.input.PadRemap.sameGroup(keyCode, target)) {
+            hub.remapPadKey(descriptor, keyCode, target)
+            listening = null
+          } else {
+            // Buttons only trade with buttons and triggers with triggers.
+            wrongKind =
+                if (com.example.input.PadRemap.isTriggerKey(keyCode)) "That's a trigger. Press a button."
+                else "That's a button. Press a trigger."
+          }
+        }
+      }
+    }
+    onDispose { hub.learnKey = null }
+  }
+  val disabled = map.filterValues { it == com.example.input.XTarget.NONE }.keys
+  val buttonTargets = com.example.input.XTarget.entries.filter { it != com.example.input.XTarget.NONE && !com.example.input.PadRemap.isTriggerTarget(it) }
+  val triggerTargets = listOf(com.example.input.XTarget.LT, com.example.input.XTarget.RT)
+
+  @Composable
+  fun TargetRow(target: com.example.input.XTarget) {
+    val key = com.example.input.PadRemap.physicalFor(map, target)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text(target.label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            if (listening == target) (wrongKind ?: "Press a button on your gamepad\u2026") else key?.let { com.example.input.PadRemap.keyName(it) } ?: "Not assigned",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (listening == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      TextButton(
+          onClick = { listening = if (listening == target) null else target },
+          modifier = Modifier.testTag("remap_set_${target.name}"),
+      ) { Text(if (listening == target) "Cancel" else "Set") }
+    }
+  }
+
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text("Remap Controller") },
+      text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(pad.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+          Text(
+              "Tap Set next to an Xbox control, then press the gamepad button that should trigger it. Buttons only trade with buttons, triggers with triggers and sticks with sticks.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          SectionTitle("Buttons")
+          buttonTargets.forEach { TargetRow(it) }
+          if (disabled.isNotEmpty()) {
+            Text(
+                "Disabled buttons: " + disabled.joinToString { com.example.input.PadRemap.keyName(it) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          SectionTitle("Triggers (pads that report triggers as buttons)")
+          triggerTargets.forEach { TargetRow(it) }
+          SectionTitle("Sticks and triggers")
+          fun update(t: (com.example.input.PadAnalog) -> com.example.input.PadAnalog) = hub.setPadAnalog(pad.descriptor, t(analog))
+          LabeledSwitch("Swap left and right sticks", analog.swapSticks) { v -> update { it.copy(swapSticks = v) } }
+          LabeledSwitch("Invert left stick vertical", analog.invertLeftY) { v -> update { it.copy(invertLeftY = v) } }
+          LabeledSwitch("Invert left stick horizontal", analog.invertLeftX) { v -> update { it.copy(invertLeftX = v) } }
+          LabeledSwitch("Invert right stick vertical", analog.invertRightY) { v -> update { it.copy(invertRightY = v) } }
+          LabeledSwitch("Invert right stick horizontal", analog.invertRightX) { v -> update { it.copy(invertRightX = v) } }
+          LabeledSwitch("Swap left and right triggers", analog.swapTriggers) { v -> update { it.copy(swapTriggers = v) } }
+          LabeledSwitch(
+              "Swap bumpers & triggers",
+              analog.swapBumpersTriggers,
+              subtext = "Bumpers act as triggers and triggers act as bumpers",
+          ) { v -> update { it.copy(swapBumpersTriggers = v) } }
+        }
+      },
+      confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+      dismissButton = {
+        TextButton(
+            onClick = { listening = null; hub.resetPadMap(pad.descriptor) },
+            enabled = map.isNotEmpty() || !analog.isDefault,
+            modifier = Modifier.testTag("remap_reset"),
+        ) { Text("Reset to default") }
+      },
+  )
 }

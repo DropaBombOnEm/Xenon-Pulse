@@ -20,6 +20,15 @@ class RemoteInputTest {
           leftX = -32768, leftY = 32767, rightX = 100, rightY = -100)
 
   @Test
+  fun sendDecision() {
+    val c = com.example.input.RemoteInputClient
+    assertTrue(c.shouldSend(changed = true, repeatsLeft = 0, sinceLastMs = 0))
+    assertTrue(c.shouldSend(changed = false, repeatsLeft = 2, sinceLastMs = 15))
+    assertTrue(!c.shouldSend(changed = false, repeatsLeft = 0, sinceLastMs = 99))
+    assertTrue(c.shouldSend(changed = false, repeatsLeft = 0, sinceLastMs = 100))
+  }
+
+  @Test
   fun encodesGoldenPacketMatchingPythonServer() {
     // Produced by tools/mock-console/xpad_mock_server.py's struct/HMAC code with secret "hunter2".
     val expected = hex("5850414401000001070000000110c8ff0080ff7f64009cff58b7e51cffbb488e")

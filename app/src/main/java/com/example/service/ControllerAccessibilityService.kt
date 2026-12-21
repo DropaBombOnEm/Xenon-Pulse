@@ -18,6 +18,6 @@ class ControllerAccessibilityService : AccessibilityService() {
 
   override fun onKeyEvent(event: KeyEvent): Boolean {
     val hub = (applicationContext as? XenonPulseApp)?.container?.controllerHub ?: return false
-    return hub.onKeyEvent(event)
+    return hub.onServiceKeyEvent(event)
   }
 }

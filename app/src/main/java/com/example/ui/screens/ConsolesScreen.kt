@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,12 +98,12 @@ fun ConsolesScreen(
     ) {
       item {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Button(
               onClick = onOpenLanScan,
-              modifier = Modifier.weight(1f).height(48.dp).testTag("consoles_scan_lan_button"),
+              modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag("consoles_scan_lan_button"),
           ) {
             Icon(Icons.Outlined.WifiFind, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
@@ -108,7 +111,7 @@ fun ConsolesScreen(
           }
           OutlinedButton(
               onClick = { showAddDialog = true },
-              modifier = Modifier.weight(1f).height(48.dp).testTag("consoles_add_button"),
+              modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag("consoles_add_button"),
           ) {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
@@ -187,7 +190,7 @@ fun ConsolesScreen(
 
             OutlinedButton(
                 onClick = onOpenSetupGuide,
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_setup_guide_button"),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_setup_guide_button"),
             ) {
               Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(8.dp))
@@ -320,11 +323,11 @@ private fun ConsoleProfileCard(
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(modifier = Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!isActive) {
           Button(
               onClick = onSelect,
-              modifier = Modifier.weight(1f).height(44.dp).testTag("activate_console_${console.id}"),
+              modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).testTag("activate_console_${console.id}"),
           ) {
             Text("Set Active")
           }
@@ -332,7 +335,7 @@ private fun ConsoleProfileCard(
         OutlinedButton(
             onClick = onDiagnose,
             enabled = !isDiagnosing,
-            modifier = Modifier.weight(1f).height(44.dp).testTag("diagnose_console_${console.id}"),
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).testTag("diagnose_console_${console.id}"),
         ) {
           if (isDiagnosing) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)

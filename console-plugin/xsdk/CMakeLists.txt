@@ -13,5 +13,9 @@ endif()
 if(DEFINED XPAD_PORT)
   target_compile_definitions(xpad PRIVATE XPAD_PORT=${XPAD_PORT})
 endif()
+# Debug build with the input event trace in xpad.log:  -DXPAD_TRACE=ON
+if(XPAD_TRACE)
+  target_compile_definitions(xpad PRIVATE XPAD_TRACE=1)
+endif()
 # 0x91440000 is the base xsdk's own docs use as an example; confirm it is clear of the other plugins you load.
 xsdk_add_plugin(xpad BASE 0x91440000)

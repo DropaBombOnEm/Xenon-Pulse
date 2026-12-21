@@ -89,3 +89,102 @@ class ControllerPresetTest {
     assertTrue(plain.buttons and XButtons.DPAD_RIGHT != 0)
   }
 }
+
+class PadRemapTest {
+  private val a = android.view.KeyEvent.KEYCODE_BUTTON_A
+  private val b = android.view.KeyEvent.KEYCODE_BUTTON_B
+
+  @Test
+  fun standardLayoutWhenNothingIsMapped() {
+    assertEquals(com.example.input.XTarget.A, com.example.input.PadRemap.effectiveTarget(emptyMap(), a))
+    assertNull(com.example.input.PadRemap.effectiveTarget(emptyMap(), android.view.KeyEvent.KEYCODE_BUTTON_C))
+    assertEquals(a, com.example.input.PadRemap.physicalFor(emptyMap(), com.example.input.XTarget.A))
+  }
+
+  @Test
+  fun assigningSwapsSoEveryControlStaysReachable() {
+    val m = com.example.input.PadRemap.assign(emptyMap(), b, com.example.input.XTarget.A)
+    assertEquals(com.example.input.XTarget.A, com.example.input.PadRemap.effectiveTarget(m, b))
+    assertEquals(com.example.input.XTarget.B, com.example.input.PadRemap.effectiveTarget(m, a))
+    assertEquals(b, com.example.input.PadRemap.physicalFor(m, com.example.input.XTarget.A))
+    // Assigning back to the standard layout leaves no stored overrides.
+    assertTrue(com.example.input.PadRemap.assign(m, b, com.example.input.XTarget.B).isEmpty())
+  }
+
+  @Test
+  fun anExtraKeyCanBeBoundAndDisabled() {
+    val c = android.view.KeyEvent.KEYCODE_BUTTON_C
+    val m = com.example.input.PadRemap.assign(emptyMap(), c, com.example.input.XTarget.Y)
+    assertEquals(com.example.input.XTarget.Y, com.example.input.PadRemap.effectiveTarget(m, c))
+    val off = com.example.input.PadRemap.assign(emptyMap(), a, com.example.input.XTarget.NONE)
+    assertEquals(com.example.input.XTarget.NONE, com.example.input.PadRemap.effectiveTarget(off, a))
+  }
+
+  @Test
+  fun storageRoundTrips() {
+    val maps = mapOf("pad|1" to mapOf(b to com.example.input.XTarget.A, a to com.example.input.XTarget.B))
+    assertEquals(maps, com.example.input.PadRemap.decode(com.example.input.PadRemap.encode(maps)))
+    assertTrue(com.example.input.PadRemap.decode(setOf("garbage", "p|x|A", "p|1|NOPE")).isEmpty())
+  }
+
+  @Test
+  fun buttonsAndTriggersNeverCrossOver() {
+    val l2 = android.view.KeyEvent.KEYCODE_BUTTON_L2
+    val r2 = android.view.KeyEvent.KEYCODE_BUTTON_R2
+    assertTrue(com.example.input.PadRemap.assign(emptyMap(), a, com.example.input.XTarget.LT).isEmpty())
+    assertTrue(com.example.input.PadRemap.assign(emptyMap(), l2, com.example.input.XTarget.A).isEmpty())
+    val swapped = com.example.input.PadRemap.assign(emptyMap(), l2, com.example.input.XTarget.RT)
+    assertEquals(com.example.input.XTarget.RT, com.example.input.PadRemap.effectiveTarget(swapped, l2))
+    assertEquals(com.example.input.XTarget.LT, com.example.input.PadRemap.effectiveTarget(swapped, r2))
+    // Entries saved by an earlier version that crossed over are dropped.
+    assertTrue(com.example.input.PadRemap.decode(setOf("p|$a|LT", "p|$l2|A")).isEmpty())
+  }
+
+  @Test
+  fun bumpersSwapWithOtherButtons() {
+    val l1 = android.view.KeyEvent.KEYCODE_BUTTON_L1
+    val m = com.example.input.PadRemap.assign(emptyMap(), a, com.example.input.XTarget.LB)
+    assertEquals(com.example.input.XTarget.LB, com.example.input.PadRemap.effectiveTarget(m, a))
+    assertEquals(com.example.input.XTarget.A, com.example.input.PadRemap.effectiveTarget(m, l1))
+  }
+
+  private fun st(buttons: Int = 0, lt: Int = 0, rt: Int = 0, lx: Int = 0, ly: Int = 0, rx: Int = 0, ry: Int = 0) =
+      com.example.input.ControllerState(buttons, lt, rt, lx, ly, rx, ry)
+
+  @Test
+  fun analogOptionsSwapAndInvert() {
+    val s = st(lx = 100, ly = 200, rx = 300, ry = 400, lt = 10, rt = 20)
+    val swapped = com.example.input.PadAnalog(swapSticks = true, swapTriggers = true).apply(s)
+    assertEquals(listOf(300, 400, 100, 200), listOf(swapped.leftX, swapped.leftY, swapped.rightX, swapped.rightY))
+    assertEquals(20 to 10, swapped.leftTrigger to swapped.rightTrigger)
+    val inv = com.example.input.PadAnalog(invertLeftY = true, invertRightX = true).apply(s)
+    assertEquals(listOf(100, -200, -300, 400), listOf(inv.leftX, inv.leftY, inv.rightX, inv.rightY))
+    assertEquals(s, com.example.input.PadAnalog().apply(s))
+  }
+
+  @Test
+  fun bumpersAndTriggersTradeRoles() {
+    val lb = com.example.input.XButtons.LEFT_SHOULDER
+    val rb = com.example.input.XButtons.RIGHT_SHOULDER
+    val o = com.example.input.PadAnalog(swapBumpersTriggers = true)
+    val r = o.apply(st(buttons = lb, rt = 255))
+    assertEquals(255, r.leftTrigger)
+    assertEquals(0, r.rightTrigger)
+    assertEquals(rb, r.buttons and (lb or rb))
+    // A light trigger pull doesn't count as a bumper.
+    assertEquals(0, o.apply(st(lt = 100)).buttons and lb)
+    // Triggers are exchanged first, then bumpers and triggers trade.
+    val both = com.example.input.PadAnalog(swapTriggers = true, swapBumpersTriggers = true).apply(st(rt = 255))
+    assertEquals(lb, both.buttons and (lb or rb))
+  }
+
+  @Test
+  fun analogStorageRoundTrips() {
+    val all = mapOf("pad|1" to com.example.input.PadAnalog(swapSticks = true, swapBumpersTriggers = true), "default" to com.example.input.PadAnalog())
+    val back = com.example.input.PadAnalog.decode(com.example.input.PadAnalog.encode(all))
+    assertEquals(mapOf("pad|1" to com.example.input.PadAnalog(swapSticks = true, swapBumpersTriggers = true)), back)
+    // Older six-flag entries still load; garbage doesn't.
+    assertEquals(com.example.input.PadAnalog(swapSticks = true), com.example.input.PadAnalog.decode(setOf("p|100000"))["p"])
+    assertTrue(com.example.input.PadAnalog.decode(setOf("p|12", "|1000000", "p|1010")).isEmpty())
+  }
+}

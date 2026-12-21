@@ -23,7 +23,7 @@ class DiscordImageCandidatesTest {
     val p = plan(DiscordImageMode.BOX_ART_LARGE_ICON_SMALL)
     assertTrue(p.large.first().contains("libretro-thumbnails/Microsoft_-_Xbox/"))
     assertEquals(DiscordCardText.FALLBACK_ARTWORK_URL, p.large.last())
-    assertEquals(listOf(mobcatOg), p.small)
+    assertEquals(listOf(mobcatOg, DiscordCardText.FALLBACK_ARTWORK_URL), p.small)
   }
 
   @Test

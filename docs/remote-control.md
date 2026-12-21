@@ -45,11 +45,15 @@ It is not a real secret (it is in the source): it keeps stray and casual packets
 | 16 | 8 | LX, LY, RX, RY as i16 (up/right positive) |
 | 24 | 8 | tag = first 8 bytes of HMAC-SHA256(secret, bytes 0..23); zeros if unauthenticated |
 
-* The phone sends a hello once a second until it receives an ack, then state packets at about 60 Hz
+* The phone sends a hello once a second until it receives an ack, then state packets at about 65 Hz (each change is sent again on the next two ticks; a 10 Hz keep-alive otherwise)
   while anything changes and 10 Hz as keep-alive. With no state for ~250 ms the plugin returns the
   pad to neutral. Closing the app screen sends neutral packets for every slot.
 * With a secret set the plugin must drop packets whose tag does not match. Without one, anyone on
   the LAN who can reach the port can press buttons, so set one.
+* The plugin adds a per-player change counter (not the packet sequence) to the pad's `packet_number`, so keep-alive packets
+  with an unchanged state never look like new input to the console (a quick tap is one press, not two).
+* A program that reads key events (Aurora, the dashboard) gets the phone's input as key events only, not also through the polled
+  state; getting both made one tap act twice. Other titles still get the polled state.
 * Original Xbox layout: Black and White are sent as LB and RB (what the 360 compat layer expects).
 * Rumble feedback is not part of v1.
 

@@ -337,7 +337,7 @@ fun SetupGuideBottomSheet(onDismiss: () -> Unit) {
 
       Button(
           onClick = onDismiss,
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("setup_guide_done_button"),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("setup_guide_done_button"),
       ) {
         Text("Got It")
       }

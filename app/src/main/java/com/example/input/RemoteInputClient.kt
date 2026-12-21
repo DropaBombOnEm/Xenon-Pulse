@@ -24,10 +24,23 @@ enum class RemoteLink {
 }
 
 /**
- * Streams controller state to the console plugin over UDP: ~60 Hz while anything changes, 10 Hz
+ * Streams controller state to the console plugin over UDP: ~65 Hz while anything changes (each change is
+ * sent again on the next two ticks, so a dropped press or release is repaired within ~30 ms), 10 Hz
  * keep-alive otherwise, and neutral packets on stop so a stuck stick cannot outlive the screen.
  */
 class RemoteInputClient(private val scope: CoroutineScope) {
+  companion object {
+    /** Loop tick, about 65 Hz. */
+    const val SEND_INTERVAL_MS = 15L
+    /** Extra sends of a changed state, on the following ticks. */
+    const val CHANGE_REPEATS = 2
+    const val KEEP_ALIVE_MS = 100L
+
+    /** Whether a pad's state goes out on this tick. */
+    fun shouldSend(changed: Boolean, repeatsLeft: Int, sinceLastMs: Long) =
+        changed || repeatsLeft > 0 || sinceLastMs >= KEEP_ALIVE_MS
+  }
+
   private val states = AtomicReferenceArray<ControllerState>(4)
   private val _link = MutableStateFlow(RemoteLink.IDLE)
   val link: StateFlow<RemoteLink> = _link
@@ -69,6 +82,7 @@ class RemoteInputClient(private val scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
           val last = arrayOfNulls<ControllerState>(4)
           val lastSent = LongArray(4)
+          val repeatsLeft = IntArray(4)
           var lastHello = 0L
           while (isActive) {
             val now = System.currentTimeMillis()
@@ -78,10 +92,13 @@ class RemoteInputClient(private val scope: CoroutineScope) {
             }
             for (p in 0 until 4) {
               val s = states.get(p)
-              if (s != last[p] || now - lastSent[p] >= 100) {
+              val changed = s != last[p]
+              if (changed) repeatsLeft[p] = CHANGE_REPEATS
+              if (shouldSend(changed, repeatsLeft[p], now - lastSent[p])) {
                 // Only the active pad slots keep alive; an untouched slot is just neutral.
                 if ((activeSlots shr p) and 1 != 0) {
                   send(sock, address, port, ControllerPacket.encode(ControllerPacket.TYPE_STATE, p, seq++, s, secret))
+                  if (!changed && repeatsLeft[p] > 0) repeatsLeft[p]--
                   last[p] = s
                   lastSent[p] = now
                 }
@@ -95,7 +112,7 @@ class RemoteInputClient(private val scope: CoroutineScope) {
               scope.launch(Dispatchers.IO) { start(host, port, secret) }
               return@launch
             }
-            delay(16)
+            delay(SEND_INTERVAL_MS)
           }
         }
     recvJob =

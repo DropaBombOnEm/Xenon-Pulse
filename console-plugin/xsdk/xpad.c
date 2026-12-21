@@ -131,9 +131,31 @@ typedef struct {
 	volatile uint32_t lt, rt;
 	volatile int32_t lx, ly, rx, ry;
 	volatile uint32_t seq;
+	// Counts changes of the pad *state* only (not packets). Titles watch packet_number to spot new input, so it must not move on
+	// the phone's 10 Hz keep-alive packets, or a quick tap looks like two presses.
+	volatile uint32_t change;
 	volatile uint64_t last;
 	volatile uint32_t active;
 } Slot;
+
+// Event trace for finding double inputs: what the phone sent (type 1) and which keystrokes were handed to titles (type 2).
+// Hooks only store here; the main loop writes it to the log. Capped so a long session cannot fill the disk.
+// Only compiled in with -DXPAD_TRACE (debug build); the normal build has no tracing.
+#ifdef XPAD_TRACE
+#define TRACE_MAX 400
+static volatile uint32_t trace_n, trace_ev[TRACE_MAX][5];
+static void trace_add(uint32_t type, uint32_t a, uint32_t b, uint32_t c)
+{
+	uint64_t t;
+	KeQuerySystemTime(&t);
+	const uint32_t i = trace_n;
+	if (i >= TRACE_MAX) return;
+	trace_ev[i][0] = type; trace_ev[i][1] = (uint32_t)(t / 10000ull); trace_ev[i][2] = a; trace_ev[i][3] = b; trace_ev[i][4] = c;
+	trace_n = i + 1;
+}
+#else
+#define trace_add(type, a, b, c) ((void)0)
+#endif
 static Slot slots[4];
 // Rumble: titles set motor speeds through XamInputSetState; the hook records them and the listener thread forwards changes
 // (and a refresh every 200 ms while a motor runs) to the phone that last talked to us.
@@ -281,6 +303,42 @@ static void announce_pad(uint32_t user)
 #endif
 }
 
+// A real pad's input resets the console's inactivity timer (screen dimming, screen saver, auto shutoff); a phone's does not, so
+// the console dims while the phone is being used. XamResetInactivity (xam ordinal 0x1A1, no arguments) is that reset. Called
+// at most once a second, and only when the phone's pad state really changed.
+#define XAM_RESET_INACTIVITY_ORDINAL 0x1A1
+static volatile uint32_t wake_calls, wake_real, change_count, resume_count; // for the stats line: how often the phone's state "changed"
+static void wake_console(void)
+{
+	++wake_calls;
+	static uint64_t last;
+	static void *fn;
+	static uint32_t tried, logged;
+	uint64_t now;
+	KeQuerySystemTime(&now);
+	if (last && now - last < (uint64_t)10000000) // 1 s
+		return;
+	last = now;
+	if (!fn && tried < 3) {
+		++tried;
+		HANDLE xam = 0;
+		if (XexGetModuleHandle("xam.xex", &xam) != 0 || !xam || XexGetProcedureAddress(xam, XAM_RESET_INACTIVITY_ORDINAL, &fn) < 0 || !fn || !MmIsAddressValid(fn)) {
+			fn = NULL;
+			xsdk_plugin_log("xpad: wake: XamResetInactivity not resolved (try %u)", (unsigned)tried);
+			return;
+		}
+		xsdk_plugin_log("xpad: wake: XamResetInactivity at %08x", (unsigned)(uintptr_t)fn);
+	}
+	if (!fn)
+		return;
+	((void (*)(void))fn)();
+	++wake_real;
+	if (logged < 3) {
+		++logged;
+		xsdk_plugin_log("xpad: wake: called XamResetInactivity (%u)", (unsigned)logged);
+	}
+}
+
 static void show_guide(uint32_t user)
 {
 	static uint64_t last;
@@ -356,14 +414,28 @@ static void handle_packet(int32_t s, const uint8_t *p, const SockAddrIn *from)
 	if (slot->active && seen - slot->last < 5000000ull && (int32_t)(seq - slot->seq) <= 0)
 		return;
 	const bool was_active = slot->active != 0;
+	const uint32_t n_buttons = rd16(p + 12), n_lt = p[14], n_rt = p[15];
+	const int32_t n_lx = (int16_t)rd16(p + 16), n_ly = (int16_t)rd16(p + 18), n_rx = (int16_t)rd16(p + 20), n_ry = (int16_t)rd16(p + 22);
+	const bool changed = !was_active || slot->buttons != n_buttons || slot->lt != n_lt || slot->rt != n_rt ||
+		slot->lx != n_lx || slot->ly != n_ly || slot->rx != n_rx || slot->ry != n_ry;
+	if (changed) {
+		++change_count;
+		if (!was_active) {
+			++resume_count;
+			trace_add(3, 0, 0, seq); // the pad (re)appeared: first packet or after a 250 ms silence
+		}
+		wake_console();
+		slot->change = slot->change + 1;
+		trace_add(1, n_buttons | (n_lt << 16) | (n_rt << 24), (uint32_t)(n_lx & 0xFFFF) | ((uint32_t)n_ly << 16), seq);
+	}
 	slot->seq = seq;
-	slot->buttons = rd16(p + 12);
-	slot->lt = p[14];
-	slot->rt = p[15];
-	slot->lx = (int16_t)rd16(p + 16);
-	slot->ly = (int16_t)rd16(p + 18);
-	slot->rx = (int16_t)rd16(p + 20);
-	slot->ry = (int16_t)rd16(p + 22);
+	slot->buttons = n_buttons;
+	slot->lt = n_lt;
+	slot->rt = n_rt;
+	slot->lx = n_lx;
+	slot->ly = n_ly;
+	slot->rx = n_rx;
+	slot->ry = n_ry;
 	uint64_t now;
 	KeQuerySystemTime(&now);
 	slot->last = now;
@@ -379,6 +451,8 @@ typedef uint32_t (*XamInputGetStateFn)(uint32_t, uint32_t, INPUT_STATE *);
 static XamInputGetStateFn real_get_state;
 
 static int32_t magnitude(int32_t x, int32_t y) { return (x < 0 ? -x : x) + (y < 0 ? -y : y); }
+
+static bool thread_reads_keystrokes(uint32_t thread, uint64_t now); // defined with the keystroke code below
 
 static uint32_t hooked_get_state(uint32_t user, uint32_t flags, INPUT_STATE *state)
 {
@@ -451,6 +525,10 @@ static uint32_t hooked_get_state(uint32_t user, uint32_t flags, INPUT_STATE *sta
 		memset(state, 0, sizeof(*state));
 		rc = ERROR_SUCCESS_;
 	}
+	// A reader that also takes keystrokes (Aurora, the dashboard) already gets the phone's input as key events; handing it the
+	// same press through the polled state as well makes one tap act twice. Such a thread gets keystrokes only.
+	if (thread_reads_keystrokes(thread, now))
+		return rc;
 	++hook_injected[user];
 	INPUT_GAMEPAD *g = &state->gamepad;
 	g->buttons |= (uint16_t)slot->buttons;
@@ -458,7 +536,7 @@ static uint32_t hooked_get_state(uint32_t user, uint32_t flags, INPUT_STATE *sta
 	if (slot->rt > g->right_trigger) g->right_trigger = (uint8_t)slot->rt;
 	if (magnitude(slot->lx, slot->ly) > magnitude(g->thumb_lx, g->thumb_ly)) { g->thumb_lx = (int16_t)slot->lx; g->thumb_ly = (int16_t)slot->ly; }
 	if (magnitude(slot->rx, slot->ry) > magnitude(g->thumb_rx, g->thumb_ry)) { g->thumb_rx = (int16_t)slot->rx; g->thumb_ry = (int16_t)slot->ry; }
-	state->packet_number += slot->seq; // titles poll this to see changes
+	state->packet_number += slot->change; // titles poll this to see changes: it moves only when the phone's pad state does
 	return rc;
 }
 
@@ -724,7 +802,7 @@ static const uint16_t ks_vk[NKEYS] = {
 // Each thread that reads keystrokes is its own consumer with its own idea of which keys it has already been told about; if
 // they shared one, whoever polled first (Aurora, 500 times a second) would swallow every event. A consumer first seen while a
 // system UI is up is the Guide's; otherwise it is a title or the dashboard.
-typedef struct { volatile uint32_t thread, is_title, down; volatile uint64_t repeat; } KsConsumer;
+typedef struct { volatile uint32_t thread, is_title, down; volatile uint64_t repeat, last_call; } KsConsumer;
 static KsConsumer ks_cons[8];
 static volatile uint32_t ks_ui_deliveries; // events given to the Guide's consumer while a system UI was up
 static volatile uint32_t ks_synth, ks_calls, ks_log_n, ks_log[24][4];
@@ -744,6 +822,14 @@ static KsConsumer *ks_consumer(void)
 		}
 	}
 	return &ks_cons[7]; // table full: share the last
+}
+
+static bool thread_reads_keystrokes(uint32_t thread, uint64_t now)
+{
+	for (int i = 0; i < 8; ++i)
+		if (ks_cons[i].thread == thread)
+			return ks_cons[i].last_call != 0 && now - ks_cons[i].last_call < 10000000ull; // asked for keystrokes within 1 s
+	return false;
 }
 
 static uint32_t ks_mask(const Slot *p)
@@ -787,6 +873,7 @@ static uint32_t synth_keystroke(uint32_t u, uint8_t *ks, uint32_t rc_real)
 	if (now - slots[u].last >= 10000000ull) // silent for over a second: not there
 		return rc_real;
 	KsConsumer *c = ks_consumer();
+	c->last_call = now;
 	uint32_t cur = (now - slots[u].last > NEUTRAL_AFTER_100NS) ? 0 : ks_mask(&slots[u]);
 	// While a system UI is up, only the Guide's reader gets the phone's input, and the Guide closes on a B press that no title
 	// ever sees (a real pad's input goes to the Guide alone in the same way).
@@ -828,6 +915,7 @@ static uint32_t synth_keystroke(uint32_t u, uint8_t *ks, uint32_t rc_real)
 	ks[6] = (uint8_t)u;
 	ks[7] = 0;
 	++ks_synth;
+	trace_add(2, ks_vk[key], flags, c->thread);
 	if (!c->is_title)
 		++ks_ui_deliveries;
 	return 0;
@@ -1164,6 +1252,18 @@ void plugin_main(HANDLE module)
 				++nlogged;
 				xsdk_plugin_log("xpad: notification id=%08x param=%08x", (unsigned)nid, (unsigned)nparam);
 			}
+#ifdef XPAD_TRACE
+			static uint32_t trace_logged;
+			while (trace_logged < trace_n && trace_logged < TRACE_MAX) {
+				const uint32_t i = trace_logged++;
+				if (trace_ev[i][0] == 1)
+					xsdk_plugin_log("xpad: trace t=%u pkt-change btn/trg=%08x lx/ly=%08x seq=%u", (unsigned)trace_ev[i][1], (unsigned)trace_ev[i][2], (unsigned)trace_ev[i][3], (unsigned)trace_ev[i][4]);
+				else if (trace_ev[i][0] == 3)
+					xsdk_plugin_log("xpad: trace t=%u pad-resumed seq=%u", (unsigned)trace_ev[i][1], (unsigned)trace_ev[i][4]);
+				else
+					xsdk_plugin_log("xpad: trace t=%u keystroke vk=%04x flags=%u thread=%08x", (unsigned)trace_ev[i][1], (unsigned)trace_ev[i][2], (unsigned)trace_ev[i][3], (unsigned)trace_ev[i][4]);
+			}
+#endif
 			static uint32_t ks_logged;
 			while (ks_logged < ks_log_n && ks_logged < 24) {
 				const uint32_t i = ks_logged++;
@@ -1195,6 +1295,7 @@ void plugin_main(HANDLE module)
 						if (caller_count[i] > 20)
 						xsdk_plugin_log("xpad: poller thread=%08x user=%u flags=%08x calls=%u pulsed=%u", (unsigned)caller_addr[i], (unsigned)caller_user[i], (unsigned)caller_flags[i], (unsigned)caller_count[i], (unsigned)caller_pulsed[i]);
 				}
+				xsdk_plugin_log("xpad: wake stats changes=%u resumes=%u wake_attempts=%u wake_calls=%u", (unsigned)change_count, (unsigned)resume_count, (unsigned)wake_calls, (unsigned)wake_real);
 				xsdk_plugin_log("xpad: stats guide-ks=%u ks=%u/%u caps=%u/%u any=%u hook_calls=%u,%u,%u,%u injected0=%u pkts0=%u buttons0=%04x", (unsigned)ks_ui_deliveries, (unsigned)ks_synth, (unsigned)ks_calls, (unsigned)caps_faked, (unsigned)caps_calls, (unsigned)hook_any, (unsigned)hook_calls[0], (unsigned)hook_calls[1], (unsigned)hook_calls[2], (unsigned)hook_calls[3], (unsigned)hook_injected[0], (unsigned)state_pkts[0], (unsigned)last_buttons[0]);
 			}
 		}

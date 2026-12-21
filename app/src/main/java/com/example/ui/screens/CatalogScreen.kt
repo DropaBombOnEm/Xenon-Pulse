@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -377,7 +378,7 @@ private fun OfflineSyncHeaderCard(
             onClick = onIndexConsole,
             enabled = !enrichProgress.isRunning,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f).height(48.dp).testTag("index_console_button"),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("index_console_button"),
         ) {
           Icon(Icons.Outlined.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
@@ -389,7 +390,7 @@ private fun OfflineSyncHeaderCard(
             onClick = onRetryUnresolved,
             enabled = !enrichProgress.isRunning,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f).height(48.dp).testTag("retry_unresolved_button"),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("retry_unresolved_button"),
         ) {
           Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))

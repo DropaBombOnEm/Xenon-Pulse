@@ -8,7 +8,13 @@ import android.view.MotionEvent
  * Turns Android gamepad events (Xbox 360 wired, Xbox One/Series over Bluetooth or USB, and most
  * other pads) into [ControllerState]. One instance per physical device.
  */
-class GamepadMapper(private val deadzone: () -> Float) {
+class GamepadMapper(
+    private val deadzone: () -> Float,
+    /** This pad's button remapping (key code to Xbox control); empty means the standard layout. */
+    private val remap: () -> Map<Int, XTarget> = { emptyMap() },
+    /** This pad's stick/trigger options (swap, invert, bumpers and triggers). */
+    private val analog: () -> PadAnalog = { PadAnalog() },
+) {
   private var buttons = 0
   private var lt = 0
   private var rt = 0
@@ -28,7 +34,7 @@ class GamepadMapper(private val deadzone: () -> Float) {
     if (hatX > 0) b = b or XButtons.DPAD_RIGHT
     if (hatY < 0) b = b or XButtons.DPAD_UP
     if (hatY > 0) b = b or XButtons.DPAD_DOWN
-    return ControllerState(
+    return analog().apply(ControllerState(
         buttons = b,
         leftTrigger = lt,
         rightTrigger = rt,
@@ -37,20 +43,20 @@ class GamepadMapper(private val deadzone: () -> Float) {
         leftY = axisToShort(-lyd),
         rightX = axisToShort(rxd),
         rightY = axisToShort(-ryd),
-    )
+    ))
   }
 
   /** Returns true when the key was a gamepad control and has been absorbed. */
   fun onKey(event: KeyEvent): Boolean {
     val down = event.action == KeyEvent.ACTION_DOWN
-    val mask = keyMask(event.keyCode)
-    if (mask == 0) {
-      return when (event.keyCode) {
-        KeyEvent.KEYCODE_BUTTON_L2 -> { lt = if (down) 255 else 0; true }
-        KeyEvent.KEYCODE_BUTTON_R2 -> { rt = if (down) 255 else 0; true }
-        else -> false
-      }
+    val target = PadRemap.effectiveTarget(remap(), event.keyCode) ?: return false
+    when (target) {
+      XTarget.NONE -> return true
+      XTarget.LT -> { lt = if (down) 255 else 0; return true }
+      XTarget.RT -> { rt = if (down) 255 else 0; return true }
+      else -> Unit
     }
+    val mask = target.mask
     if (mask and DPAD_MASK != 0) {
       dpadKeys = if (down) dpadKeys or mask else dpadKeys and mask.inv()
     } else {

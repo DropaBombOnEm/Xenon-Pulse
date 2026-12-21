@@ -25,10 +25,8 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    // Only the ABIs the Discord partner SDK ships (and the emulator can run).
-    ndk {
-      abiFilters += listOf("arm64-v8a", "x86_64")
-    }
+    // 64-bit and 32-bit ARM phones plus the x86_64 emulator (the ABI list lives in `splits` below, which also limits
+    // the native build to these three).
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -78,6 +76,16 @@ android {
   }
   androidResources {
     noCompress += listOf("jpg", "png")
+  }
+  // One APK per CPU type so a phone installs only its own native libraries (about 10 MB less than one APK
+  // holding all three). Same code and features in each. `-PuniversalApk=true` also builds the all-in-one APK.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a", "x86_64")
+      isUniversalApk = (project.findProperty("universalApk") as String?) == "true"
+    }
   }
   externalNativeBuild {
     cmake {

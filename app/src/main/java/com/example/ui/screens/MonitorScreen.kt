@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -288,7 +291,7 @@ private fun DisconnectedOnboardingView(
     Column(modifier = Modifier.fillMaxWidth()) {
       Box(modifier = Modifier.fillMaxWidth().height(190.dp)) {
         Image(
-            painter = painterResource(id = R.drawable.img_console_hero_1797128449199),
+            painter = painterResource(id = R.drawable.img_console_hero_slim),
             contentDescription = stringResource(id = R.string.cd_console_hero),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -311,7 +314,7 @@ private fun DisconnectedOnboardingView(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-              text = "Your console, live.",
+              text = "Your console, live",
               style = MaterialTheme.typography.headlineSmall,
           )
           Text(
@@ -334,12 +337,12 @@ private fun DisconnectedOnboardingView(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Button(
               onClick = onOpenLanScan,
-              modifier = Modifier.weight(1f).height(48.dp).testTag("onboarding_scan_lan_button"),
+              modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag("onboarding_scan_lan_button"),
           ) {
             Icon(
                 imageVector = Icons.Outlined.WifiFind,
@@ -351,7 +354,7 @@ private fun DisconnectedOnboardingView(
           }
           FilledTonalButton(
               onClick = onOpenAddConsole,
-              modifier = Modifier.weight(1f).height(48.dp).testTag("onboarding_add_ip_button"),
+              modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag("onboarding_add_ip_button"),
           ) {
             Text("Add manually")
           }
@@ -359,7 +362,7 @@ private fun DisconnectedOnboardingView(
 
         OutlinedButton(
             onClick = onOpenSetupGuide,
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboarding_setup_guide_button"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding_setup_guide_button"),
         ) {
           Icon(
               imageVector = Icons.AutoMirrored.Outlined.HelpOutline,

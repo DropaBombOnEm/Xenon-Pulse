@@ -38,6 +38,10 @@ data class ControllerSettings(
     val presets: Map<ControllerLayout, List<ControllerPreset>> = emptyMap(),
     /** Name of the active preset per style; missing means Default. */
     val activePreset: Map<ControllerLayout, String> = emptyMap(),
+    /** Per gamepad (by descriptor): which Xbox control each physical button triggers. Missing = standard layout. */
+    val padMaps: Map<String, Map<Int, XTarget>> = emptyMap(),
+    /** Per gamepad: stick and trigger options. Missing = standard. */
+    val padAnalog: Map<String, PadAnalog> = emptyMap(),
 ) {
   /** The preset in use for [layout]; falls back to Default if the saved one is gone. */
   fun presetFor(layout: ControllerLayout): ControllerPreset =
@@ -72,6 +76,8 @@ class ControllerSettingsStore(context: Context) {
               ControllerLayout.entries.associateWith {
                 ControllerPresetCodec.decode(prefs.getString("presets_${it.name}", null), com.example.ui.components.controlIdsFor(it))
               },
+          padMaps = PadRemap.decode(prefs.getStringSet("padMaps", emptySet())),
+          padAnalog = PadAnalog.decode(prefs.getStringSet("padAnalog", emptySet())),
           activePreset =
               ControllerLayout.entries.mapNotNull { l -> prefs.getString("activePreset_${l.name}", null)?.let { l to it } }.toMap(),
       )
@@ -94,6 +100,8 @@ class ControllerSettingsStore(context: Context) {
         .putBoolean("keepActive", next.keepActive)
         .putString("keepHost", next.keepHost)
         .putBoolean("showOverLock", next.showOverLock)
+        .putStringSet("padMaps", PadRemap.encode(next.padMaps))
+        .putStringSet("padAnalog", PadAnalog.encode(next.padAnalog))
         .apply {
           ControllerLayout.entries.forEach { l ->
             putString("presets_${l.name}", ControllerPresetCodec.encode(next.presets[l].orEmpty()))
@@ -191,6 +199,24 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
   @Volatile var isOpen = false
     private set
 
+  private val _serviceStatus = MutableStateFlow("No key seen by the service yet")
+  /** What the accessibility service last did with a key, for the "outside the app" diagnostics. */
+  val serviceStatus: StateFlow<String> = _serviceStatus.asStateFlow()
+
+  /** Called by the accessibility service for every key it sees; returns whether the key was consumed. */
+  fun onServiceKeyEvent(event: KeyEvent): Boolean {
+    val when_ = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+    val pad = GamepadMapper.isGamepad(event.device)
+    val result =
+        when {
+          !isOpen -> "ignored: controller link is off"
+          !pad -> "ignored: not a gamepad"
+          else -> "sent to console"
+        }
+    if (pad || isOpen) _serviceStatus.value = "Last key seen by the service: $when_ ($result)"
+    return onKeyEvent(event)
+  }
+
   private var linkLostJob: Job? = null
 
   private fun armLinkLostTimer() {
@@ -282,8 +308,36 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
     push()
   }
 
+  /** While set, the next button press on a gamepad is handed to it (descriptor, key code) instead of being played. */
+  @Volatile var learnKey: ((String, Int) -> Unit)? = null
+
+  /** Rebinds one physical button of a gamepad (see [PadRemap.assign]). */
+  fun remapPadKey(descriptor: String, keyCode: Int, target: XTarget) {
+    settingsStore.update { st ->
+      val next = PadRemap.assign(st.padMaps[descriptor].orEmpty(), keyCode, target)
+      st.copy(padMaps = if (next.isEmpty()) st.padMaps - descriptor else st.padMaps + (descriptor to next))
+    }
+  }
+
+  /** Sets a gamepad's stick and trigger options. */
+  fun setPadAnalog(descriptor: String, options: PadAnalog) {
+    settingsStore.update { it.copy(padAnalog = if (options.isDefault) it.padAnalog - descriptor else it.padAnalog + (descriptor to options)) }
+  }
+
+  /** Puts a gamepad back on the standard layout: buttons, sticks and triggers. */
+  fun resetPadMap(descriptor: String) {
+    settingsStore.update { it.copy(padMaps = it.padMaps - descriptor, padAnalog = it.padAnalog - descriptor) }
+  }
+
   fun onKeyEvent(event: KeyEvent): Boolean {
     if (!isOpen || !GamepadMapper.isGamepad(event.device)) return false
+    learnKey?.let { learn ->
+      // Swallow the whole press so the button being learned is never also played.
+      if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+        learn(event.device?.descriptor ?: "device${event.deviceId}", event.keyCode)
+      }
+      return true
+    }
     val pad = padFor(event.deviceId, event.device) ?: return false
     val handled = pad.mapper.onKey(event)
     if (handled) push()
@@ -313,7 +367,15 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
               val descriptor = device?.descriptor ?: "device$deviceId"
               val taken = pads.values.map { slotOf(it, st) }.toSet()
               val auto = (0..3).firstOrNull { it !in taken } ?: 3
-              Pad(GamepadMapper { settingsStore.settings.value.deadzone }, descriptor, auto).also {
+              Pad(
+                  GamepadMapper(
+                      deadzone = { settingsStore.settings.value.deadzone },
+                      remap = { settingsStore.settings.value.padMaps[descriptor].orEmpty() },
+                      analog = { settingsStore.settings.value.padAnalog[descriptor] ?: PadAnalog() },
+                  ),
+                  descriptor,
+                  auto,
+              ).also {
                 pads[deviceId] = it
                 _padCount.value = pads.size
               }
