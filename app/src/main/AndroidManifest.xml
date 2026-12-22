@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Plays the console's rumble on the phone or its gamepads. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The in-app updater hands a downloaded APK to Android's installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Optional "keep screen on while a gamepad is connected" for the controller. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- specialUse rather than dataSync: dataSync is capped at ~6 h per day on Android 15+, which is
          shorter than a console session, and this service is a local device monitor. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -48,6 +52,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <!-- Presence-only: drop the SDK's microphone service and account-linking activity. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
         <service android:name="com.discord.socialsdk.ForegroundService" tools:node="remove" />
         <activity android:name="com.discord.socialsdk.AuthenticationActivity" tools:node="remove" />
         <service

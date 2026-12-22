@@ -246,6 +246,18 @@ fun XenonPulseRoot(container: AppContainer) {
               )
       )
 
+  val updateViewModel: com.example.ui.viewmodel.UpdateViewModel =
+      viewModel(
+          factory =
+              com.example.ui.viewmodel.UpdateViewModel.factory(
+                  LocalContext.current.applicationContext as android.app.Application,
+                  container.preferencesStore,
+              )
+      )
+  val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+  val updateDialogOpen by updateViewModel.dialogOpen.collectAsStateWithLifecycle()
+  val updateContext = LocalContext.current
+
   val monitorState by monitorViewModel.uiState.collectAsStateWithLifecycle()
   val scanProgress by consolesViewModel.scanProgress.collectAsStateWithLifecycle()
 
@@ -258,7 +270,25 @@ fun XenonPulseRoot(container: AppContainer) {
   LifecycleResumeEffect(Unit) {
     monitorViewModel.refreshNow()
     container.controllerHub.onAppForeground()
+    updateViewModel.maybeCheckOnLaunch()
     onPauseOrDispose {}
+  }
+  if (updateDialogOpen) {
+    com.example.ui.components.UpdateDialog(
+        state = updateState,
+        onDownload = updateViewModel::download,
+        onInstall = { updateViewModel.install(updateContext) },
+        onOpenPage = { url ->
+          runCatching {
+            updateContext.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+          }
+        },
+        onLater = updateViewModel::later,
+        onSkip = updateViewModel::skipVersion,
+    )
   }
   // The Discord SDK can only attach to a live Activity; start it once composition is up so a
   // recreated process still publishes presence.
@@ -502,6 +532,16 @@ fun XenonPulseRoot(container: AppContainer) {
                 onTopDock = consolesViewModel::setTopDock,
                 bgAnimation = preferences.bgAnimation,
                 onBgAnimation = consolesViewModel::setBgAnimation,
+                updatesCard = {
+                  com.example.ui.components.UpdateSettingsCard(
+                      state = updateState,
+                      preferences = preferences,
+                      onCheckNow = updateViewModel::checkNow,
+                      onShowUpdate = updateViewModel::openDialog,
+                      onEnabled = updateViewModel::setEnabled,
+                      onInterval = updateViewModel::setIntervalHours,
+                  )
+                },
             )
           }
         }

@@ -32,8 +32,8 @@ data class ControllerSettings(
     /** Keep the link to [keepHost] open on every screen (and in the background) so a pad works anywhere in the app. */
     val keepActive: Boolean = false,
     val keepHost: String = "",
-    /** Show the controller over the lock screen and wake the display while it is open. */
-    val showOverLock: Boolean = true,
+    /** Hold the screen on while the link is open and a gamepad is connected, so input is never lost to a screen timeout. */
+    val keepScreenOn: Boolean = false,
     /** User-saved layouts per controller style (the built-in Default is never stored). */
     val presets: Map<ControllerLayout, List<ControllerPreset>> = emptyMap(),
     /** Name of the active preset per style; missing means Default. */
@@ -71,7 +71,7 @@ class ControllerSettingsStore(context: Context) {
                   .toMap(),
           keepActive = prefs.getBoolean("keepActive", false),
           keepHost = prefs.getString("keepHost", "") ?: "",
-          showOverLock = prefs.getBoolean("showOverLock", true),
+          keepScreenOn = prefs.getBoolean("keepScreenOn", false),
           presets =
               ControllerLayout.entries.associateWith {
                 ControllerPresetCodec.decode(prefs.getString("presets_${it.name}", null), com.example.ui.components.controlIdsFor(it))
@@ -99,7 +99,7 @@ class ControllerSettingsStore(context: Context) {
         .putStringSet("padSlots", next.padSlots.map { (d, n) -> "$n:$d" }.toSet())
         .putBoolean("keepActive", next.keepActive)
         .putString("keepHost", next.keepHost)
-        .putBoolean("showOverLock", next.showOverLock)
+        .putBoolean("keepScreenOn", next.keepScreenOn)
         .putStringSet("padMaps", PadRemap.encode(next.padMaps))
         .putStringSet("padAnalog", PadAnalog.encode(next.padAnalog))
         .apply {
@@ -110,6 +110,7 @@ class ControllerSettingsStore(context: Context) {
         }
         .remove("presets_XBOX_SERIES")
         .remove("activePreset_XBOX_SERIES")
+        .remove("showOverLock") // the lock-screen option is gone
         .remove("secret") // the custom key option is gone; clear any value an earlier version stored
         .apply()
   }
@@ -196,8 +197,15 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
   /** Number of physical gamepads currently feeding the session. */
   val padCount: StateFlow<Int> = _padCount.asStateFlow()
 
+  private val _open = MutableStateFlow(false)
+  /** Whether the controller link is open; the accessibility service only claims stick/D-pad input while it is. */
+  val open: StateFlow<Boolean> = _open.asStateFlow()
+
   @Volatile var isOpen = false
-    private set
+    private set(value) {
+      field = value
+      _open.value = value
+    }
 
   private val _serviceStatus = MutableStateFlow("No key seen by the service yet")
   /** What the accessibility service last did with a key, for the "outside the app" diagnostics. */
@@ -238,6 +246,37 @@ class ControllerHub(context: Context, private val scope: CoroutineScope) {
 
   private var screenOpen = false
   private var pinnedHost: String? = null
+
+  // Screen wake lock: held only while the link is open, a gamepad is connected and the user asked for it.
+  @Suppress("DEPRECATION")
+  private val screenLock =
+      (appContext.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+          .newWakeLock(android.os.PowerManager.SCREEN_DIM_WAKE_LOCK, "xenonpulse:controller-screen")
+          .apply { setReferenceCounted(false) }
+
+  private fun anyPadConnected(): Boolean =
+      runCatching {
+            android.view.InputDevice.getDeviceIds().any { id -> GamepadMapper.isGamepad(android.view.InputDevice.getDevice(id)) }
+          }
+          .getOrDefault(false)
+
+  private fun updateScreenLock() {
+    val want = isOpen && settingsStore.settings.value.keepScreenOn && anyPadConnected()
+    runCatching { if (want && !screenLock.isHeld) screenLock.acquire() else if (!want && screenLock.isHeld) screenLock.release() }
+  }
+
+  init {
+    (appContext.getSystemService(Context.INPUT_SERVICE) as? android.hardware.input.InputManager)?.registerInputDeviceListener(
+        object : android.hardware.input.InputManager.InputDeviceListener {
+          override fun onInputDeviceAdded(deviceId: Int) = updateScreenLock()
+          override fun onInputDeviceRemoved(deviceId: Int) = updateScreenLock()
+          override fun onInputDeviceChanged(deviceId: Int) = Unit
+        },
+        android.os.Handler(android.os.Looper.getMainLooper()),
+    )
+    scope.launch { _open.collect { updateScreenLock() } }
+    scope.launch { settingsStore.settings.collect { updateScreenLock() } }
+  }
 
   init {
     // A changed player or pad mode must reach the console at once, not on the next touch.

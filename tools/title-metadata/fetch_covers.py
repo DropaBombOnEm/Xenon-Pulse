@@ -71,9 +71,15 @@ def fetch_missing_covers(coverless):
     """A few matched rows have an igdb id but no cover image id. IGDB still knows the cover."""
     import json
 
-    # Same IGDB app the resolve passes use; an env var can override them.
-    client_id = os.environ.get("IGDB_CLIENT_ID") or "REMOVED_IGDB_CLIENT_ID"
-    secret = os.environ.get("IGDB_CLIENT_SECRET") or "REMOVED_IGDB_CLIENT_SECRET"
+    # Same credentials.json the resolve passes use; env vars can override it.
+    from resolve_igdb import load_credentials
+
+    file_id, file_secret = load_credentials()
+    client_id = os.environ.get("IGDB_CLIENT_ID") or file_id
+    secret = os.environ.get("IGDB_CLIENT_SECRET") or file_secret
+    if not client_id or not secret:
+        print("IGDB credentials missing (see README.md); skipping the missing-cover sweep.")
+        return {}
     try:
         request = urllib.request.Request(
             "https://id.twitch.tv/oauth2/token?client_id=%s&client_secret=%s&grant_type=client_credentials"

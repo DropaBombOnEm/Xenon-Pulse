@@ -782,9 +782,6 @@ private fun DiscordPreviewCard(
               contentDescription = null,
               contentScale = ContentScale.Crop,
               modifier = modifier.fillMaxSize(),
-              placeholder = painterResource(id = R.drawable.ic_xbox_logo),
-              error = painterResource(id = R.drawable.ic_xbox_logo),
-              fallback = painterResource(id = R.drawable.ic_xbox_logo),
           )
       "sphere" ->
           AsyncImage(
@@ -792,9 +789,6 @@ private fun DiscordPreviewCard(
               contentDescription = null,
               contentScale = ContentScale.Crop,
               modifier = modifier.fillMaxSize(),
-              placeholder = painterResource(id = R.drawable.ic_xbox_logo),
-              error = painterResource(id = R.drawable.ic_xbox_logo),
-              fallback = painterResource(id = R.drawable.ic_xbox_logo),
           )
       "custom" ->
           AsyncImage(

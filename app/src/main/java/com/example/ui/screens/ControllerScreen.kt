@@ -36,8 +36,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,6 +90,7 @@ fun ControllerScreen(
   var remapPad by remember { mutableStateOf<ControllerHub.PadDevice?>(null) }
   var showDelete by remember { mutableStateOf(false) }
   val editing = working != null
+  var dockOnTop by remember { mutableStateOf(false) }
 
   // A pad that is switched off by the screen timeout is useless: keep the display on while the controller is showing.
   val view = androidx.compose.ui.platform.LocalView.current
@@ -91,11 +99,31 @@ fun ControllerScreen(
     onDispose { view.keepScreenOn = false }
   }
 
-  // Optionally stay usable over the lock screen: show above the keyguard and wake the display.
+  // Screen-saver: with the touch controller off nothing needs the display, so after a minute without a touch it goes
+  // black at the lowest brightness (saves battery, avoids burn-in) until touched.
   val activity = context as? android.app.Activity
-  DisposableEffect(activity, settings.showOverLock) {
-    if (activity != null && settings.showOverLock) setOverLockScreen(activity, true)
-    onDispose { if (activity != null) setOverLockScreen(activity, false) }
+  var saverOn by remember { mutableStateOf(false) }
+  var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(settings.touchEnabled, lastTouch, showSettings, editing, saverOn) {
+    if (settings.touchEnabled) {
+      saverOn = false
+    } else if (!showSettings && !editing && !saverOn) {
+      delay(SAVER_DELAY_MS)
+      saverOn = true
+    }
+  }
+  DisposableEffect(activity, saverOn) {
+    val window = activity?.window
+    if (window != null && saverOn) {
+      window.attributes = window.attributes.also { it.screenBrightness = 0.01f }
+      WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.systemBars())
+    }
+    onDispose {
+      if (window != null && saverOn) {
+        window.attributes = window.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+      }
+    }
   }
 
   DisposableEffect(consoleIp, settings.port) {
@@ -105,11 +133,24 @@ fun ControllerScreen(
 
   // A plain overlay, not a Dialog: a dialog window keeps its pre-rotation size, which squeezed the
   // pad into a narrow strip when the screen turned landscape.
+  androidx.activity.compose.BackHandler(enabled = saverOn) { saverOn = false; lastTouch = System.currentTimeMillis() }
   androidx.activity.compose.BackHandler(enabled = editing) { working = null; selectedId = null }
   androidx.activity.compose.BackHandler(enabled = showSettings && !editing) { showSettings = false }
   androidx.activity.compose.BackHandler(enabled = !showSettings && !editing, onBack = onClose)
   run {
-    Surface(modifier = Modifier.fillMaxSize().testTag("controller_screen"), color = Color(0xFF0B0F10)) {
+    Surface(
+        modifier =
+            Modifier.fillMaxSize().testTag("controller_screen").pointerInput(Unit) {
+              // Note every touch for the screen-saver timer without consuming it.
+              awaitPointerEventScope {
+                while (true) {
+                  awaitPointerEvent(PointerEventPass.Initial)
+                  lastTouch = System.currentTimeMillis()
+                }
+              }
+            },
+        color = Color(0xFF0B0F10),
+    ) {
       // Keep controls out from under the status bar, cutout and gesture bar.
       Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (settings.touchEnabled) OnScreenController(
@@ -139,13 +180,20 @@ fun ControllerScreen(
           ) {
             Text("On-screen controller is off", style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text("Use your gamepads. Choose which console player each one is.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+            Text(
+                "To save battery and avoid burn-in, the screen goes black after 1 minute without a touch. Touch it to wake.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f),
+            )
             PadAssignments(hub, settings, devices) { remapPad = it }
           }
         }
 
         if (editing) {
           LayoutEditorBar(
-              modifier = Modifier.align(Alignment.BottomCenter),
+              modifier = Modifier.align(if (dockOnTop) Alignment.TopCenter else Alignment.BottomCenter),
+              onTop = dockOnTop,
+              onToggleDock = { dockOnTop = !dockOnTop },
               layout = layout,
               preset = preset,
               working = working.orEmpty(),
@@ -164,8 +212,8 @@ fun ControllerScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            IconButton(onClick = onClose, modifier = Modifier.testTag("controller_close")) {
-              Icon(Icons.Filled.Close, contentDescription = "Close controller", tint = Color.White)
+            IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.testTag("controller_settings")) {
+              Icon(Icons.Filled.Settings, contentDescription = "Controller settings", tint = Color.White)
             }
             Box(Modifier.weight(1f))
             AssistChip(
@@ -184,8 +232,8 @@ fun ControllerScreen(
             )
             if (pads > 0) AssistChip(onClick = {}, label = { Text("$pads gamepad${if (pads > 1) "s" else ""}") })
             Box(Modifier.weight(1f))
-            IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.testTag("controller_settings")) {
-              Icon(Icons.Filled.Settings, contentDescription = "Controller settings", tint = Color.White)
+            IconButton(onClick = onClose, modifier = Modifier.testTag("controller_close")) {
+              Icon(Icons.Filled.Close, contentDescription = "Close controller", tint = Color.White)
             }
           }
         }
@@ -201,7 +249,7 @@ fun ControllerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Controller settings", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("Controller settings (Experimental)", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 IconButton(onClick = { showSettings = false }, modifier = Modifier.testTag("controller_settings_close")) {
                   Icon(Icons.Filled.Close, contentDescription = "Close settings")
                 }
@@ -273,10 +321,10 @@ fun ControllerScreen(
                 hub.pin(if (v) consoleIp else null)
               }
               LabeledSwitch(
-                  "Show over lock screen",
-                  settings.showOverLock,
-                  subtext = "Keeps the controller usable and wakes the display while this screen is open",
-              ) { v -> hub.settingsStore.update { it.copy(showOverLock = v) } }
+                  "Keep screen on while a gamepad is connected",
+                  settings.keepScreenOn,
+                  subtext = "Stops the screen timing out so input isn't lost. Uses more battery",
+              ) { v -> hub.settingsStore.update { it.copy(keepScreenOn = v) } }
               OutsideAppBlock(hub)
               OutlinedTextField(
                   value = settings.port.toString(),
@@ -294,6 +342,23 @@ fun ControllerScreen(
             }
           }
         }
+      }
+      if (saverOn) {
+        // Black over everything, bars included; the first touch only wakes the screen.
+        Box(
+            Modifier.fillMaxSize().background(Color.Black).testTag("controller_saver").pointerInput(Unit) {
+              awaitPointerEventScope {
+                while (true) {
+                  val event = awaitPointerEvent()
+                  event.changes.forEach { it.consume() }
+                  if (event.changes.any { it.pressed }) {
+                    saverOn = false
+                    lastTouch = System.currentTimeMillis()
+                  }
+                }
+              }
+            }
+        )
       }
     }
   }
@@ -350,17 +415,8 @@ fun ControllerScreen(
   }
 }
 
-/** Show above the keyguard and wake the display while the controller is open. */
-private fun setOverLockScreen(activity: android.app.Activity, on: Boolean) {
-  if (android.os.Build.VERSION.SDK_INT >= 27) {
-    activity.setShowWhenLocked(on)
-    activity.setTurnScreenOn(on)
-  } else {
-    @Suppress("DEPRECATION")
-    val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-    if (on) activity.window.addFlags(flags) else activity.window.clearFlags(flags)
-  }
-}
+/** With the touch controller off, the screen goes black after this long without a touch. */
+private const val SAVER_DELAY_MS = 60_000L
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -372,6 +428,8 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun LayoutEditorBar(
     modifier: Modifier,
+    onTop: Boolean,
+    onToggleDock: () -> Unit,
     layout: ControllerLayout,
     preset: ControllerPreset,
     working: Map<String, ControlOverride>,
@@ -400,6 +458,7 @@ private fun LayoutEditorBar(
             maxLines = 1,
         )
         if (selectedId != null) TextButton(onClick = { onResetControl(selectedId) }) { Text("Reset control") }
+        TextButton(onClick = onToggleDock, modifier = Modifier.testTag("layout_dock_toggle")) { Text(if (onTop) "Move to Bottom" else "Move to Top") }
       }
       if (selectedId != null && current != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -471,8 +530,8 @@ private fun OutsideAppBlock(hub: ControllerHub) {
         modifier = Modifier.fillMaxWidth().testTag("open_accessibility_settings"),
     ) { Text("Open accessibility settings") }
     Text(
-        "Android only sends gamepad input to the app on screen. Turning on the Xenon Pulse controller service in Accessibility lets your gamepad's buttons, D-pad and bumpers reach the console while you are in another app or on the lock screen. " +
-            "Limits: analog sticks and triggers may not work this way; it only applies while the controller link is active, so your gamepad won't control the phone itself meanwhile; the on-screen controller can't be used in other apps; and input stops when the screen turns off.",
+        "Android only sends gamepad input to the app on screen. Turning on the Xenon Pulse controller service in Accessibility lets your gamepad's buttons, D-pad and bumpers reach the console while you are in another app. " +
+            "Limits: the D-pad, sticks and triggers need Android 14 or newer; it only applies while the controller link is active, so your gamepad won't control the phone itself meanwhile; the on-screen controller can't be used in other apps; and input stops when the screen turns off.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

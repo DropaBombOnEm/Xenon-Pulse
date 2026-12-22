@@ -52,5 +52,15 @@ python fetch_covers.py    # Phase 5: writes app/src/main/assets/covers/<TITLEID>
 - `build_asset.py` only accepts matches at or above `CONF_MIN`; everything else keeps the catalogue
   data (x360db developer/publisher/date/genre/boxart or the bundled name).
 
-The IGDB client credentials are hard-coded in `resolve_igdb.py` (a free twitch.tv app). The app
-never needs them: its catalogue is the bundled asset, so the device requires no credentials or network.
+## IGDB credentials
+
+The resolve and detail scripts need your own IGDB credentials (IGDB is free, via a Twitch app):
+
+1. Create a Twitch developer app at <https://dev.twitch.tv/console> (the Twitch account needs 2FA on).
+   Set the OAuth redirect to `http://localhost` and the category to "Application Integration".
+2. Copy `credentials.example.json` to `credentials.json` and paste in the app's Client ID and
+   Client Secret. `credentials.json` is git-ignored; never commit it.
+
+`fetch_covers.py` also accepts the `IGDB_CLIENT_ID` / `IGDB_CLIENT_SECRET` environment variables.
+
+The app never needs them: its catalogue is the bundled asset, so the device requires no credentials or network.

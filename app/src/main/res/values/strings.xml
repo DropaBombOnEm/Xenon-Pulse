@@ -8,5 +8,5 @@
     <string name="cd_game_cover">Game cover artwork</string>
     <string name="cd_refresh_now">Refresh console status</string>
     <string name="cd_setup_guide">Open console setup guide</string>
-    <string name="controller_accessibility_description">Lets your gamepad\'s buttons control your console while another app or the lock screen is showing. Only game controller button presses are read, and only while a controller link is active. Screen content is never read.</string>
+    <string name="controller_accessibility_description">Lets your gamepad\'s buttons control your console while another app is showing. Only game controller button presses are read, and only while a controller link is active. Screen content is never read.</string>
 </resources>

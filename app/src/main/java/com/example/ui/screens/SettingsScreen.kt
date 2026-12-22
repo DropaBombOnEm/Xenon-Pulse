@@ -33,6 +33,7 @@ fun SettingsScreen(
     bgAnimation: Boolean = true,
     onBgAnimation: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    updatesCard: @Composable () -> Unit = {},
 ) {
   Column(
       modifier =
@@ -59,5 +60,6 @@ fun SettingsScreen(
         status = discordStatus,
         onUpdate = onUpdateDiscord,
     )
+    updatesCard()
   }
 }

@@ -27,6 +27,12 @@ data class AppPreferences(
     val topDock: Boolean = false,
     /** OG Xbox theme: drifting background glow. On by default. */
     val bgAnimation: Boolean = true,
+    /** Look for a newer GitHub release when the app is opened and the interval has passed. */
+    val updateCheckEnabled: Boolean = true,
+    val updateIntervalHours: Int = 24,
+    val lastUpdateCheckMs: Long = 0L,
+    /** A version the user chose "Skip" on; not offered again until a newer one appears. */
+    val skippedVersion: String = "",
 )
 
 class PreferencesStore(private val context: Context) {
@@ -39,6 +45,10 @@ class PreferencesStore(private val context: Context) {
     val X360_DARK = booleanPreferencesKey("x360_dark")
     val TOP_DOCK = booleanPreferencesKey("top_dock")
     val BG_ANIMATION = booleanPreferencesKey("bg_animation")
+    val UPDATE_CHECK_ENABLED = booleanPreferencesKey("update_check_enabled")
+    val UPDATE_INTERVAL_HOURS = intPreferencesKey("update_interval_hours")
+    val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
+    val SKIPPED_VERSION = stringPreferencesKey("skipped_update_version")
 
     val DISCORD_ENABLED = booleanPreferencesKey("discord_enabled")
     val DISCORD_USE_DEFAULT = booleanPreferencesKey("discord_use_default")
@@ -67,8 +77,28 @@ class PreferencesStore(private val context: Context) {
             x360Dark = prefs[Keys.X360_DARK] ?: true,
             topDock = prefs[Keys.TOP_DOCK] ?: false,
             bgAnimation = prefs[Keys.BG_ANIMATION] ?: true,
+            updateCheckEnabled = prefs[Keys.UPDATE_CHECK_ENABLED] ?: true,
+            updateIntervalHours = prefs[Keys.UPDATE_INTERVAL_HOURS] ?: 24,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            skippedVersion = prefs[Keys.SKIPPED_VERSION] ?: "",
         )
       }
+
+  suspend fun setUpdateCheckEnabled(on: Boolean) {
+    context.dataStore.edit { prefs -> prefs[Keys.UPDATE_CHECK_ENABLED] = on }
+  }
+
+  suspend fun setUpdateIntervalHours(hours: Int) {
+    context.dataStore.edit { prefs -> prefs[Keys.UPDATE_INTERVAL_HOURS] = hours.coerceIn(1, 24 * 30) }
+  }
+
+  suspend fun setLastUpdateCheck(timeMs: Long) {
+    context.dataStore.edit { prefs -> prefs[Keys.LAST_UPDATE_CHECK] = timeMs }
+  }
+
+  suspend fun setSkippedVersion(version: String) {
+    context.dataStore.edit { prefs -> prefs[Keys.SKIPPED_VERSION] = version }
+  }
 
   /** Synchronous mirror of the theme so the first frame already uses the right look (no flash). */
   private val themeCache = context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE)

@@ -25,10 +25,20 @@ OUT = os.path.join(ROOT, "resolved.tsv")
 LOG = os.path.join(ROOT, "resolution_log.tsv")
 PROGRESS = os.path.join(ROOT, "progress.txt")
 
-CID = "REMOVED_IGDB_CLIENT_ID"
-SEC = "REMOVED_IGDB_CLIENT_SECRET"
-TOKEN_URL = ("https://id.twitch.tv/oauth2/token?client_id=" + CID +
-             "&client_secret=" + SEC + "&grant_type=client_credentials")
+CREDENTIALS = os.path.join(ROOT, "credentials.json")
+
+
+def load_credentials():
+    """Reads the git-ignored credentials.json next to this script; ("", "") when absent."""
+    try:
+        with open(CREDENTIALS, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return "", ""
+    return str(data.get("client_id", "")).strip(), str(data.get("client_secret", "")).strip()
+
+
+CID, SEC = load_credentials()
 GAMES_URL = "https://api.igdb.com/v4/games"
 FIELDS = ("fields slug,name,summary,storyline,rating,first_release_date,category,version_parent,"
           "genres.name,themes.name,game_modes.name,player_perspectives.name,platforms.id,"
@@ -116,12 +126,16 @@ def to_row(tid, game, confidence):
         "synopsis": clean(game.get("summary"), 6000), "storyline": clean(game.get("storyline"), 12000),
         "confidence": confidence,
     }
-    req = urllib.request.Request(TOKEN_URL, method="POST", data=b"")
-    return json.load(urllib.request.urlopen(req, timeout=30))["access_token"]
 
 
 def token():
-    req = urllib.request.Request(TOKEN_URL, method="POST", data=b"")
+    if not CID or not SEC:
+        sys.exit("IGDB credentials missing. Copy credentials.example.json to credentials.json in "
+                 "tools/title-metadata/ and fill in a Twitch app's Client ID and Client Secret "
+                 "(see README.md).")
+    url = ("https://id.twitch.tv/oauth2/token?client_id=" + CID +
+           "&client_secret=" + SEC + "&grant_type=client_credentials")
+    req = urllib.request.Request(url, method="POST", data=b"")
     return json.load(urllib.request.urlopen(req, timeout=30))["access_token"]
 
 
