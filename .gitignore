@@ -33,3 +33,11 @@ install*_waiting.txt
 /*_log.txt
 /bundletool_*.txt
 
+
+# Not needed to build the app: kept locally, not tracked
+/console-plugin/out/*
+!/console-plugin/out/xpad.xex
+/console-plugin/legacy-xdk/
+/_waiter.ps1
+/metadata.json
+*.bak
