@@ -41,3 +41,6 @@ install*_waiting.txt
 /_waiter.ps1
 /metadata.json
 *.bak
+
+# Editor settings (contain local paths)
+.vscode/
