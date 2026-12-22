@@ -1,6 +1,6 @@
 # Building xpad.xex (xsdk route, no Microsoft SDK)
 
-Status: **untested**. Nothing here has been compiled or run on a console. Expect to read a log and report back.
+Status: compiles with xsdk (a prebuilt `out/xpad.xex` is in the repo) and has been tested on a console, where it works as expected. If something differs on your setup, read the log (see "Check it worked" below).
 
 You need a PC with Windows 10/11 + WSL 2 (or Linux), ~10 GB free, and an RGH/JTAG console running Aurora with
 DashLaunch. Everything below runs inside WSL Debian. From Windows PowerShell: `wsl --install -d Debian`, reboot if asked,

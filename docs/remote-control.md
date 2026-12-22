@@ -13,10 +13,10 @@ reply to `help`/unknown commands. Record results here. Until one exists, input n
 
 ## Console plugin
 
-`console-plugin/` holds the source of a DashLaunch plugin. **It is untested and has never been
-compiled**: building an XEX needs a console SDK/toolchain that is not available where this was
-written and is not redistributed here. Treat it as a reference implementation to review and build
-yourself, for your own console. The Android side is tested against `tools/mock-console/xpad_mock_server.py`.
+`console-plugin/` holds the source of a DashLaunch plugin, built with the open-source xsdk toolchain
+(steps in `console-plugin/BUILD.md`). A prebuilt `console-plugin/out/xpad.xex` is included; review the
+source and build it yourself if you prefer, for your own console. The plugin has been tested on a
+console and works as expected. The Android side is tested against `tools/mock-console/xpad_mock_server.py`.
 
 Load it from `launch.ini` (DashLaunch's `[Plugins]` section, which takes logical paths):
 
