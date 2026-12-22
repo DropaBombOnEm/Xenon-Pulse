@@ -160,11 +160,21 @@ class PreferencesStore(private val context: Context) {
             resetTimerOnChange = prefs[Keys.DISCORD_TIMER_RESET] ?: false,
             imageMode =
                 DiscordImageMode.fromName(prefs[Keys.DISCORD_IMAGE_MODE])
-                    ?: DiscordImageMode.migrate(
-                        showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
-                        oneToOneIcons = prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] ?: false,
-                        customUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
-                    ),
+                    ?: if (
+                        prefs[Keys.DISCORD_BOXART] == null &&
+                            prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] == null &&
+                            prefs[Keys.DISCORD_IMAGE].isNullOrBlank()
+                    ) {
+                      // Nothing saved under either the current or the retired settings: use the
+                      // default (Box Art + Icon) instead of the legacy mapping's box-art-only.
+                      DiscordSettings().imageMode
+                    } else {
+                      DiscordImageMode.migrate(
+                          showBoxart = prefs[Keys.DISCORD_BOXART] ?: true,
+                          oneToOneIcons = prefs[Keys.DISCORD_ONE_TO_ONE_ICONS] ?: false,
+                          customUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
+                      )
+                    },
             customImageUrl = prefs[Keys.DISCORD_IMAGE] ?: "",
             button1Enabled = prefs[Keys.DISCORD_BTN1_ENABLED] ?: false,
             button2Enabled = prefs[Keys.DISCORD_BTN2_ENABLED] ?: false,
